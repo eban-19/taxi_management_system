@@ -1,0 +1,241 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../classes/Auth.php';
+require_once __DIR__ . '/../../classes/Csrf.php';
+
+if ($_SERVER['REQUEST_METHOD'] !== 'PATCH') {
+    header('Allow: PATCH');
+
+    ApiResponse::send([
+        'success' => false,
+        'message' => 'Method not allowed.'
+    ], 405);
+}
+
+$user = Auth::requireRole(['ADMIN', 'MANAGER']);
+
+if (!Csrf::validate()) {
+    ApiResponse::send([
+        'success' => false,
+        'message' => 'Invalid or missing CSRF token.'
+    ], 403);
+}
+
+$bookingId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+
+if (!$bookingId || $bookingId < 1) {
+    ApiResponse::send([
+        'success' => false,
+        'message' => 'A valid booking ID is required.'
+    ], 400);
+}
+
+$input = json_decode(file_get_contents('php://input'), true);
+
+if (!is_array($input)) {
+    ApiResponse::send([
+        'success' => false,
+        'message' => 'Invalid JSON request body.'
+    ], 400);
+}
+
+$newStatus = strtoupper(trim((string) ($input['status'] ?? '')));
+$allowedStatuses = ['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'REJECTED'];
+
+if (!in_array($newStatus, $allowedStatuses, true)) {
+    ApiResponse::send([
+        'success' => false,
+        'message' => 'Invalid booking status.'
+    ], 422);
+}
+
+// Allowed state transitions
+$validTransitions = [
+    'PENDING' => ['CONFIRMED', 'REJECTED', 'CANCELLED'],
+    'CONFIRMED' => ['IN_PROGRESS', 'CANCELLED', 'REJECTED'],
+    'IN_PROGRESS' => ['COMPLETED', 'CANCELLED'],
+    'COMPLETED' => [],
+    'CANCELLED' => [],
+    'REJECTED' => [],
+];
+
+try {
+    $db = Database::getConnection();
+    $db->beginTransaction();
+
+    $bookingStmt = $db->prepare(
+        'SELECT id, vehicle_id, driver_id, passenger_count, pickup_datetime, booking_status
+         FROM bookings
+         WHERE id = :id
+         FOR UPDATE'
+    );
+    $bookingStmt->execute(['id' => $bookingId]);
+    $booking = $bookingStmt->fetch();
+
+    if (!$booking) {
+        $db->rollBack();
+
+        ApiResponse::send([
+            'success' => false,
+            'message' => 'Booking not found.'
+        ], 404);
+    }
+
+    $currentStatus = $booking['booking_status'];
+
+    if (!in_array($newStatus, $validTransitions[$currentStatus] ?? [], true)) {
+        $db->rollBack();
+
+        ApiResponse::send([
+            'success' => false,
+            'message' => "Invalid status transition from $currentStatus to $newStatus."
+        ], 409);
+    }
+
+    // Confirming or starting a trip requires an assigned vehicle and driver without conflicts.
+    if (in_array($newStatus, ['CONFIRMED', 'IN_PROGRESS'], true)) {
+        if ($booking['vehicle_id'] === null || $booking['driver_id'] === null) {
+            $db->rollBack();
+
+            ApiResponse::send([
+                'success' => false,
+                'message' => "A vehicle and driver must be assigned before moving a booking to $newStatus."
+            ], 409);
+        }
+
+        $vehConflict = $db->prepare(
+            "SELECT booking_reference FROM bookings
+             WHERE vehicle_id = :vehicle_id
+               AND id != :booking_id
+               AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')
+               AND ABS(TIMESTAMPDIFF(MINUTE, pickup_datetime, :pickup_datetime)) < 120
+             LIMIT 1"
+        );
+        $vehConflict->execute([
+            'vehicle_id' => $booking['vehicle_id'],
+            'booking_id' => $bookingId,
+            'pickup_datetime' => $booking['pickup_datetime'],
+        ]);
+
+        if ($c = $vehConflict->fetch()) {
+            $db->rollBack();
+
+            ApiResponse::send([
+                'success' => false,
+                'message' => "Vehicle conflict with active booking {$c['booking_reference']}."
+            ], 409);
+        }
+
+        $drvConflict = $db->prepare(
+            "SELECT booking_reference FROM bookings
+             WHERE driver_id = :driver_id
+               AND id != :booking_id
+               AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')
+               AND ABS(TIMESTAMPDIFF(MINUTE, pickup_datetime, :pickup_datetime)) < 120
+             LIMIT 1"
+        );
+        $drvConflict->execute([
+            'driver_id' => $booking['driver_id'],
+            'booking_id' => $bookingId,
+            'pickup_datetime' => $booking['pickup_datetime'],
+        ]);
+
+        if ($c = $drvConflict->fetch()) {
+            $db->rollBack();
+
+            ApiResponse::send([
+                'success' => false,
+                'message' => "Driver conflict with active booking {$c['booking_reference']}."
+            ], 409);
+        }
+
+        if ($newStatus === 'IN_PROGRESS') {
+            $db->prepare(
+                "UPDATE vehicles SET availability_status = 'ASSIGNED'
+                 WHERE id = :id AND availability_status = 'AVAILABLE'"
+            )->execute(['id' => $booking['vehicle_id']]);
+
+            $db->prepare(
+                "UPDATE drivers SET availability_status = 'BUSY'
+                 WHERE id = :id AND availability_status = 'AVAILABLE'"
+            )->execute(['id' => $booking['driver_id']]);
+        }
+    }
+
+    // Release vehicle and driver when a booking finishes or is cancelled/rejected.
+    if (in_array($newStatus, ['COMPLETED', 'CANCELLED', 'REJECTED'], true)) {
+        if ($booking['vehicle_id'] !== null) {
+            $otherVeh = $db->prepare(
+                "SELECT COUNT(*) FROM bookings
+                 WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+            );
+            $otherVeh->execute(['vehicle_id' => $booking['vehicle_id'], 'id' => $bookingId]);
+
+            if ((int) $otherVeh->fetchColumn() === 0) {
+                $db->prepare(
+                    "UPDATE vehicles SET availability_status = 'AVAILABLE'
+                     WHERE id = :id AND availability_status = 'ASSIGNED'"
+                )->execute(['id' => $booking['vehicle_id']]);
+            }
+        }
+
+        if ($booking['driver_id'] !== null) {
+            $otherDrv = $db->prepare(
+                "SELECT COUNT(*) FROM bookings
+                 WHERE driver_id = :driver_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+            );
+            $otherDrv->execute(['driver_id' => $booking['driver_id'], 'id' => $bookingId]);
+
+            if ((int) $otherDrv->fetchColumn() === 0) {
+                $db->prepare(
+                    "UPDATE drivers SET availability_status = 'AVAILABLE'
+                     WHERE id = :id AND availability_status = 'BUSY'"
+                )->execute(['id' => $booking['driver_id']]);
+            }
+        }
+    }
+
+    $updateStmt = $db->prepare(
+        'UPDATE bookings SET booking_status = :status WHERE id = :id'
+    );
+    $updateStmt->execute([
+        'status' => $newStatus,
+        'id' => $bookingId,
+    ]);
+
+    $historyStmt = $db->prepare(
+        'INSERT INTO booking_status_history (booking_id, previous_status, new_status, changed_by)
+         VALUES (:booking_id, :previous_status, :new_status, :changed_by)'
+    );
+    $historyStmt->execute([
+        'booking_id' => $bookingId,
+        'previous_status' => $currentStatus,
+        'new_status' => $newStatus,
+        'changed_by' => (int) $user['id'],
+    ]);
+
+    $db->commit();
+
+    ApiResponse::send([
+        'success' => true,
+        'message' => 'Booking status updated successfully.',
+        'data' => [
+            'booking_id' => $bookingId,
+            'previous_status' => $currentStatus,
+            'new_status' => $newStatus,
+        ]
+    ]);
+} catch (Throwable $e) {
+    if (isset($db) && $db->inTransaction()) {
+        $db->rollBack();
+    }
+
+    error_log($e->getMessage());
+
+    ApiResponse::send([
+        'success' => false,
+        'message' => 'Unable to update booking status.'
+    ], 500);
+}
