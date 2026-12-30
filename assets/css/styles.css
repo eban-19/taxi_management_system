@@ -895,4 +895,7 @@ tbody tr:hover {
     color: var(--muted);
     margin-top: auto;
     flex-shrink: 0;
+    position: sticky;
+    bottom: 0;
+    z-index: 40;
 }

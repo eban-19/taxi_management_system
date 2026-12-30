@@ -69,7 +69,9 @@ $isAdminOrManager = $currentUser && in_array($currentUser['role'], ['ADMIN', 'MA
     <div class="main-wrapper">
         <header class="topbar">
             <div class="topbar-left">
-                <button type="button" class="nav-toggle sidebar-toggle" onclick="toggleSidebar(true)">Menu</button>
+                <button type="button" class="nav-toggle sidebar-toggle" aria-label="Toggle navigation" onclick="toggleSidebar(true)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                </button>
                 <span class="topbar-title"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
             <div class="actions-cell">
@@ -86,7 +88,9 @@ $isAdminOrManager = $currentUser && in_array($currentUser['role'], ['ADMIN', 'MA
             <img src="/taxi_management_system/assets/images/logo.jpg" alt="Taxi Service Logo" class="brand-logo">
             <span>Taxi Service</span>
         </a>
-        <button class="nav-toggle" type="button" onclick="document.getElementById('navLinks').classList.toggle('open')">Menu</button>
+        <button class="nav-toggle" type="button" aria-label="Toggle navigation" onclick="document.getElementById('navLinks').classList.toggle('open')">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
         <nav id="navLinks" class="nav-links">
             <a href="/taxi_management_system/tourist/index.php" class="<?= $activeNav === 'tourist_home' ? 'active' : '' ?>">Tourist Portal</a>
             <a href="/taxi_management_system/auth/login.php" class="<?= $activeNav === 'login' ? 'active' : '' ?>">Login</a>
