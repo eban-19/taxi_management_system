@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taxi Service Management System</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+</head>
+<body>
+<div id="appRoot">
+    <div id="pageContent">
+        <section class="hero">
+            <div class="hero-inner">
+                <span class="hero-badge">Reliable City &amp; Airport Rides</span>
+                <h1>Book Your Taxi Ride in Seconds</h1>
+                <p>
+                    Compare verified taxi services, get instant fare estimates, and manage your bookings effortlessly from any device.
+                </p>
+                <div class="hero-actions" id="heroActions">
+                    <a href="/taxi_management_system/register.html" class="btn btn-accent">Get Started</a>
+                    <a href="/taxi_management_system/driver/register.html" class="btn btn-outline-light">Apply as Driver</a>
+                    <a href="/taxi_management_system/login.html" class="btn btn-outline-light">Sign In</a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+<script src="/taxi_management_system/assets/js/config.js"></script>
+<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/auth.js"></script>
+<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script>
+(async () => {
+    const user = await getCurrentUser();
+    renderLayout(user, { pageTitle: 'Taxi Service Management System' });
+
+    if (user) {
+        const bp = APP_CONFIG.BASE_PATH;
+        const actions = document.getElementById('heroActions');
+        if (user.role === 'ADMIN' || user.role === 'MANAGER') {
+            actions.innerHTML = `
+                <a href="${bp}/admin/dashboard.html" class="btn btn-accent">Open Dashboard</a>
+                <a href="${bp}/admin/bookings.html" class="btn btn-outline-light">Manage Bookings</a>
+            `;
+        } else if (user.role === 'DRIVER') {
+            actions.innerHTML = `
+                <a href="${bp}/driver/dashboard.html" class="btn btn-accent">Driver Dashboard</a>
+                <a href="${bp}/driver/bookings.html" class="btn btn-outline-light">My Trips</a>
+            `;
+        } else {
+            actions.innerHTML = `
+                <a href="${bp}/tourist/booking.html" class="btn btn-accent">Book a Taxi</a>
+                <a href="${bp}/tourist/services.html" class="btn btn-outline-light">Browse Services</a>
+            `;
+        }
+    }
+})();
+</script>
+</body>
+</html>

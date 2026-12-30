@@ -10,4 +10,4 @@
 *.log
 
 # Local database credentials
-/config/database.php
+/backend/config/database.php

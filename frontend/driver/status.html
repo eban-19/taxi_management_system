@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Application Status - Driver Portal</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+</head>
+<body>
+<div id="appRoot">
+    <div id="pageContent">
+        <div class="auth-wrapper">
+            <div class="card auth-box" style="text-align: center;">
+                <div class="auth-header">
+                    <img src="/taxi_management_system/assets/images/logo.jpg" alt="Taxi Service Logo" class="auth-logo">
+                    <h1>Driver Application Status</h1>
+                </div>
+
+                <div id="statusBadgeBox" style="margin-bottom: 1rem;"></div>
+                <p id="statusMessage" class="page-subtitle" style="margin-bottom: 1.25rem;"></p>
+
+                <div class="actions-cell" style="justify-content: center;">
+                    <a href="/taxi_management_system/login.html" class="btn btn-primary btn-sm">Back to Login</a>
+                    <a href="/taxi_management_system/index.html" class="btn btn-secondary btn-sm">Home</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="/taxi_management_system/assets/js/config.js"></script>
+<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/auth.js"></script>
+<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script>
+(async () => {
+    if (await redirectIfAuthenticated()) return;
+    renderLayout(null, { pageTitle: 'Application Status - Driver Portal' });
+
+    const params = new URLSearchParams(window.location.search);
+    const status = (params.get('status') || 'PENDING').toUpperCase();
+    const submitted = params.get('submitted') === '1';
+
+    if (status === 'REJECTED') {
+        document.getElementById('statusBadgeBox').innerHTML = '<span class="badge badge-danger">REJECTED</span>';
+        document.getElementById('statusMessage').textContent =
+            'Your driver application was not approved. Please contact the system administrator for further details.';
+    } else {
+        document.getElementById('statusBadgeBox').innerHTML = '<span class="badge badge-warning">PENDING APPROVAL</span>';
+        document.getElementById('statusMessage').textContent = submitted
+            ? 'Thank you for applying! Your driver application has been submitted and is awaiting Admin verification.'
+            : 'Your driver application is currently awaiting Admin approval. You will be able to sign in once approved.';
+    }
+})();
+</script>
+</body>
+</html>

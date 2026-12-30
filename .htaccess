@@ -1,0 +1,17 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Route all /api/... requests to the backend public front controller.
+    RewriteRule ^api/(.*)$ backend/public/index.php?route=api/$1 [QSA,L]
+    RewriteRule ^api/?$ backend/public/index.php?route=api/health.php [QSA,L]
+
+    # Allow backend/public and frontend paths to be handled directly.
+    RewriteRule ^backend/ - [L]
+    RewriteRule ^frontend/ - [L]
+
+    # Serve frontend/index.html at the project root.
+    RewriteRule ^$ frontend/index.html [L]
+
+    # Route all other paths to frontend/
+    RewriteRule ^(.*)$ frontend/$1 [L]
+</IfModule>

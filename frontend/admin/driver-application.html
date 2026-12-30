@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Driver Application Details - Admin</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+</head>
+<body>
+<div id="appRoot">
+    <div id="pageContent">
+        <div class="page-header">
+            <div>
+                <h1 id="pageHeading">Driver Application</h1>
+                <p class="page-subtitle">Inspect submitted driver information and approve or reject the application.</p>
+            </div>
+            <a href="/taxi_management_system/admin/driver-applications.html" class="btn btn-secondary btn-sm">Back to Applications</a>
+        </div>
+
+        <div id="detailAlert" class="alert"></div>
+
+        <div class="card" id="detailCard">
+            <p class="page-subtitle">Loading application details...</p>
+        </div>
+    </div>
+</div>
+<script src="/taxi_management_system/assets/js/config.js"></script>
+<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/auth.js"></script>
+<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script>
+let driverId = 0;
+
+async function loadDetails() {
+    clearAlert('detailAlert');
+    try {
+        const res = await apiFetch(`/admin/drivers/show.php?id=${driverId}`);
+        const d = res.data.driver;
+
+        document.getElementById('detailCard').innerHTML = `
+            <h2>${escapeHtml(d.full_name)}</h2>
+            <p style="font-size: 0.95rem; line-height: 1.85; margin-bottom: 1.25rem;">
+                <strong>Email:</strong> ${escapeHtml(d.email || '-')}<br>
+                <strong>Phone:</strong> ${escapeHtml(d.phone)}<br>
+                <strong>Driving License Number:</strong> ${escapeHtml(d.license_number)}<br>
+                <strong>Verification Status:</strong> ${statusBadge(d.verification_status)}<br>
+                <strong>Account Status:</strong> ${statusBadge(d.account_status || 'N/A')}<br>
+                <strong>Availability Status:</strong> ${statusBadge(d.availability_status)}<br>
+                <strong>Assigned Vehicle:</strong> ${d.plate_number ? `${escapeHtml(d.plate_number)} (${escapeHtml(d.vehicle_type || '')})` : 'None'}<br>
+                <strong>Applied On:</strong> ${escapeHtml(d.created_at)}
+            </p>
+            <div class="actions-cell">
+                ${d.verification_status !== 'APPROVED'
+                    ? `<button type="button" class="btn btn-success" onclick="verify('APPROVED')">Approve Driver</button>`
+                    : ''}
+                ${d.verification_status !== 'REJECTED'
+                    ? `<button type="button" class="btn btn-danger" onclick="verify('REJECTED')">Reject Application</button>`
+                    : ''}
+            </div>
+        `;
+    } catch (err) {
+        showAlert('detailAlert', err.message, 'error');
+        document.getElementById('detailCard').innerHTML = '';
+    }
+}
+
+async function verify(verification_status) {
+    clearAlert('detailAlert');
+    try {
+        await apiFetch(`/admin/drivers/verify.php?id=${driverId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ verification_status })
+        });
+        showAlert('detailAlert', `Driver ${verification_status.toLowerCase()} successfully.`, 'success');
+        loadDetails();
+    } catch (err) {
+        showAlert('detailAlert', err.message, 'error');
+    }
+}
+
+(async () => {
+    const user = await requireAuth(['ADMIN']);
+    if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    driverId = parseInt(params.get('id') || '0', 10);
+    if (!driverId || driverId < 1) {
+        window.location.href = `${APP_CONFIG.BASE_PATH}/admin/driver-applications.html`;
+        return;
+    }
+
+    document.getElementById('pageHeading').textContent = `Driver Application #${driverId}`;
+    renderLayout(user, { activeNav: 'driver_applications', pageTitle: `Driver Application #${driverId}` });
+    loadDetails();
+})();
+</script>
+</body>
+</html>

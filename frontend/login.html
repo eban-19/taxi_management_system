@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Taxi Service Management System</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+</head>
+<body>
+<div id="appRoot">
+    <div id="pageContent">
+        <div class="auth-wrapper">
+            <div class="card auth-box">
+                <div class="auth-header">
+                    <img src="/taxi_management_system/assets/images/logo.jpg" alt="Taxi Service Logo" class="auth-logo">
+                    <h1>Welcome Back</h1>
+                    <p class="page-subtitle">Sign in to manage bookings or order a taxi.</p>
+                </div>
+
+                <div id="loginAlert" class="alert"></div>
+
+                <form id="loginForm" class="form-grid">
+                    <div class="form-group">
+                        <label for="email">Email Address</label>
+                        <input type="email" id="email" name="email" required autocomplete="email" placeholder="you@example.com">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="Enter your password">
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.25rem;">Sign In</button>
+                </form>
+
+                <div class="auth-footer">
+                    New customer? <a href="/taxi_management_system/register.html">Create an account</a><br>
+                    Want to drive with us? <a href="/taxi_management_system/driver/register.html">Apply as a Driver</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="/taxi_management_system/assets/js/config.js"></script>
+<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/auth.js"></script>
+<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script>
+(async () => {
+    if (await redirectIfAuthenticated()) return;
+    renderLayout(null, { activeNav: 'login', pageTitle: 'Login - Taxi Service Management System' });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearAlert('loginAlert');
+
+        const email = document.getElementById('email').value.trim();
+        const password = document.getElementById('password').value;
+
+        try {
+            const res = await apiFetch('/auth/login.php', {
+                method: 'POST',
+                skipCsrf: true,
+                body: JSON.stringify({ email, password })
+            });
+
+            window.location.href = getRoleHomeUrl(res.data?.role);
+        } catch (err) {
+            const verStatus = err.payload?.data?.verification_status;
+            if (verStatus === 'PENDING' || verStatus === 'REJECTED') {
+                window.location.href = `${APP_CONFIG.BASE_PATH}/driver/status.html?status=${encodeURIComponent(verStatus)}`;
+                return;
+            }
+            showAlert('loginAlert', err.message, 'error');
+        }
+    });
+})();
+</script>
+</body>
+</html>
