@@ -21,12 +21,16 @@ require __DIR__ . '/includes/header.php';
                 <?php if (in_array($currentUser['role'], ['ADMIN', 'MANAGER'], true)): ?>
                     <a href="/taxi_management_system/admin/dashboard.php" class="btn btn-accent">Open Dashboard</a>
                     <a href="/taxi_management_system/admin/bookings.php" class="btn btn-outline-light">Manage Bookings</a>
+                <?php elseif ($currentUser['role'] === 'DRIVER'): ?>
+                    <a href="/taxi_management_system/driver/dashboard.php" class="btn btn-accent">Driver Dashboard</a>
+                    <a href="/taxi_management_system/driver/bookings.php" class="btn btn-outline-light">My Trips</a>
                 <?php else: ?>
                     <a href="/taxi_management_system/tourist/booking.php" class="btn btn-accent">Book a Taxi</a>
                     <a href="/taxi_management_system/tourist/services.php" class="btn btn-outline-light">Browse Services</a>
                 <?php endif; ?>
             <?php else: ?>
                 <a href="/taxi_management_system/auth/register.php" class="btn btn-accent">Get Started</a>
+                <a href="/taxi_management_system/driver/register.php" class="btn btn-outline-light">Apply as Driver</a>
                 <a href="/taxi_management_system/auth/login.php" class="btn btn-outline-light">Sign In</a>
             <?php endif; ?>
         </div>

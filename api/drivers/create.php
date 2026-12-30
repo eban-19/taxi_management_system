@@ -140,10 +140,10 @@ try {
     }
 
     $stmt = $db->prepare(
-        'INSERT INTO drivers
-            (vehicle_id, full_name, phone, license_number, availability_status)
+        "INSERT INTO drivers
+            (vehicle_id, full_name, phone, license_number, availability_status, verification_status)
          VALUES
-            (:vehicle_id, :full_name, :phone, :license_number, :availability_status)'
+            (:vehicle_id, :full_name, :phone, :license_number, :availability_status, 'APPROVED')"
     );
     $stmt->execute([
         'vehicle_id' => $vehicleId,

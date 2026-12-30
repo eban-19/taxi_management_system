@@ -6,9 +6,13 @@ require_once __DIR__ . '/../includes/page_guard.php';
 
 $currentUser = currentPageUser();
 if ($currentUser !== null) {
-    $dest = in_array($currentUser['role'], ['ADMIN', 'MANAGER'], true)
-        ? '/taxi_management_system/admin/dashboard.php'
-        : '/taxi_management_system/tourist/index.php';
+    if (in_array($currentUser['role'], ['ADMIN', 'MANAGER'], true)) {
+        $dest = '/taxi_management_system/admin/dashboard.php';
+    } elseif ($currentUser['role'] === 'DRIVER') {
+        $dest = '/taxi_management_system/driver/dashboard.php';
+    } else {
+        $dest = '/taxi_management_system/tourist/index.php';
+    }
     header('Location: ' . $dest);
     exit;
 }
@@ -43,7 +47,8 @@ require __DIR__ . '/../includes/header.php';
         </form>
 
         <div class="auth-footer">
-            New customer? <a href="/taxi_management_system/auth/register.php">Create an account</a>
+            New customer? <a href="/taxi_management_system/auth/register.php">Create an account</a><br>
+            Want to drive with us? <a href="/taxi_management_system/driver/register.php">Apply as a Driver</a>
         </div>
     </div>
 </div>
@@ -66,10 +71,17 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
         const role = res.data?.role;
         if (role === 'ADMIN' || role === 'MANAGER') {
             window.location.href = `${BASE_PATH}/admin/dashboard.php`;
+        } else if (role === 'DRIVER') {
+            window.location.href = `${BASE_PATH}/driver/dashboard.php`;
         } else {
             window.location.href = `${BASE_PATH}/tourist/index.php`;
         }
     } catch (err) {
+        const verStatus = err.payload?.data?.verification_status;
+        if (verStatus === 'PENDING' || verStatus === 'REJECTED') {
+            window.location.href = `${BASE_PATH}/driver/status.php?status=${encodeURIComponent(verStatus)}`;
+            return;
+        }
         showAlert('loginAlert', err.message, 'error');
     }
 });

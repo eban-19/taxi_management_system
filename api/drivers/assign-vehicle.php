@@ -55,7 +55,7 @@ try {
     $db->beginTransaction();
 
     $driverStmt = $db->prepare(
-        'SELECT id, vehicle_id, availability_status FROM drivers WHERE id = :id FOR UPDATE'
+        'SELECT id, vehicle_id, availability_status, verification_status FROM drivers WHERE id = :id FOR UPDATE'
     );
     $driverStmt->execute(['id' => $driverId]);
     $driver = $driverStmt->fetch();
@@ -67,6 +67,15 @@ try {
             'success' => false,
             'message' => 'Driver not found.'
         ], 404);
+    }
+
+    if ($driver['verification_status'] !== 'APPROVED') {
+        $db->rollBack();
+
+        ApiResponse::send([
+            'success' => false,
+            'message' => 'Cannot assign a vehicle to a PENDING or REJECTED driver.'
+        ], 409);
     }
 
     if ($driver['availability_status'] === 'INACTIVE') {

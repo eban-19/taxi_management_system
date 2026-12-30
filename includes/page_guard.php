@@ -21,6 +21,8 @@ function requirePageRole(array $allowedRoles): array
     if (!in_array($user['role'], $allowedRoles, true)) {
         if ($user['role'] === 'CUSTOMER') {
             header('Location: /taxi_management_system/tourist/index.php');
+        } elseif ($user['role'] === 'DRIVER') {
+            header('Location: /taxi_management_system/driver/dashboard.php');
         } else {
             header('Location: /taxi_management_system/admin/dashboard.php');
         }

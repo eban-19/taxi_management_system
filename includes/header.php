@@ -12,6 +12,7 @@ $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 VisitorTracker::logPageView($requestPath);
 
 $isAdminOrManager = $currentUser && in_array($currentUser['role'], ['ADMIN', 'MANAGER'], true);
+$isDriver = $currentUser && $currentUser['role'] === 'DRIVER';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -47,7 +48,13 @@ $isAdminOrManager = $currentUser && in_array($currentUser['role'], ['ADMIN', 'MA
                 <?php if ($currentUser['role'] === 'ADMIN'): ?>
                     <div class="sidebar-section">Administration</div>
                     <a href="/taxi_management_system/admin/users.php" class="sidebar-link <?= $activeNav === 'users' ? 'active' : '' ?>">Users</a>
+                    <a href="/taxi_management_system/admin/driver-applications.php" class="sidebar-link <?= $activeNav === 'driver_applications' ? 'active' : '' ?>">Driver Applications</a>
                 <?php endif; ?>
+            <?php elseif ($isDriver): ?>
+                <div class="sidebar-section">Driver Portal</div>
+                <a href="/taxi_management_system/driver/dashboard.php" class="sidebar-link <?= $activeNav === 'driver_dashboard' ? 'active' : '' ?>">Dashboard</a>
+                <a href="/taxi_management_system/driver/bookings.php" class="sidebar-link <?= $activeNav === 'driver_bookings' ? 'active' : '' ?>">Assigned Bookings</a>
+                <a href="/taxi_management_system/driver/profile.php" class="sidebar-link <?= $activeNav === 'driver_profile' ? 'active' : '' ?>">My Profile</a>
             <?php else: ?>
                 <div class="sidebar-section">Customer Menu</div>
                 <a href="/taxi_management_system/tourist/index.php" class="sidebar-link <?= $activeNav === 'tourist_home' ? 'active' : '' ?>">Explore Portal</a>
@@ -75,7 +82,7 @@ $isAdminOrManager = $currentUser && in_array($currentUser['role'], ['ADMIN', 'MA
                 <span class="topbar-title"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
             <div class="actions-cell">
-                <?php if (!$isAdminOrManager): ?>
+                <?php if (!$isAdminOrManager && !$isDriver): ?>
                     <a href="/taxi_management_system/tourist/booking.php" class="btn btn-primary btn-sm">Quick Book</a>
                 <?php endif; ?>
             </div>
@@ -93,6 +100,7 @@ $isAdminOrManager = $currentUser && in_array($currentUser['role'], ['ADMIN', 'MA
         </button>
         <nav id="navLinks" class="nav-links">
             <a href="/taxi_management_system/tourist/index.php" class="<?= $activeNav === 'tourist_home' ? 'active' : '' ?>">Tourist Portal</a>
+            <a href="/taxi_management_system/driver/register.php" class="<?= $activeNav === 'driver_register' ? 'active' : '' ?>">Become a Driver</a>
             <a href="/taxi_management_system/auth/login.php" class="<?= $activeNav === 'login' ? 'active' : '' ?>">Login</a>
             <a href="/taxi_management_system/auth/register.php" class="btn btn-primary btn-sm">Sign Up</a>
         </nav>

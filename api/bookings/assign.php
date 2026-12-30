@@ -120,7 +120,7 @@ try {
     }
 
     $driverStmt = $db->prepare(
-        'SELECT id, full_name, availability_status
+        'SELECT id, full_name, availability_status, verification_status
          FROM drivers
          WHERE id = :id
          FOR UPDATE'
@@ -135,6 +135,15 @@ try {
             'success' => false,
             'message' => 'Selected driver not found.'
         ], 404);
+    }
+
+    if ($driver['verification_status'] !== 'APPROVED') {
+        $db->rollBack();
+
+        ApiResponse::send([
+            'success' => false,
+            'message' => 'Selected driver is not approved.'
+        ], 409);
     }
 
     if ($driver['availability_status'] === 'INACTIVE') {

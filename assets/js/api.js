@@ -81,7 +81,7 @@ function statusBadge(status) {
     const s = String(status || '').toUpperCase();
     let cls = 'badge-info';
 
-    if (['ACTIVE', 'AVAILABLE', 'COMPLETED', 'CONFIRMED'].includes(s)) {
+    if (['ACTIVE', 'AVAILABLE', 'APPROVED', 'COMPLETED', 'CONFIRMED'].includes(s)) {
         cls = 'badge-success';
     } else if (['PENDING', 'BUSY', 'ASSIGNED', 'IN_PROGRESS', 'MAINTENANCE'].includes(s)) {
         cls = 'badge-warning';

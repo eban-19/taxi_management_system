@@ -52,11 +52,50 @@ try {
 
     $user = $stmt->fetch();
 
-    if (
-        !$user ||
-        $user['status'] !== 'ACTIVE' ||
-        !password_verify($password, $user['password_hash'])
-    ) {
+    if (!$user || !password_verify($password, $user['password_hash'])) {
+        ApiResponse::send([
+            'success' => false,
+            'message' => 'Invalid email or password.'
+        ], 401);
+    }
+
+    if ($user['role'] === 'DRIVER') {
+        $driverStmt = $db->prepare(
+            'SELECT id, verification_status
+             FROM drivers
+             WHERE user_id = :user_id
+             LIMIT 1'
+        );
+        $driverStmt->execute(['user_id' => (int) $user['id']]);
+        $driver = $driverStmt->fetch();
+
+        if (!$driver || $driver['verification_status'] === 'PENDING') {
+            ApiResponse::send([
+                'success' => false,
+                'message' => 'Your driver application is pending Admin approval.',
+                'data' => [
+                    'verification_status' => 'PENDING'
+                ]
+            ], 403);
+        }
+
+        if ($driver['verification_status'] === 'REJECTED') {
+            ApiResponse::send([
+                'success' => false,
+                'message' => 'Your driver application has been rejected.',
+                'data' => [
+                    'verification_status' => 'REJECTED'
+                ]
+            ], 403);
+        }
+
+        if ($user['status'] !== 'ACTIVE') {
+            ApiResponse::send([
+                'success' => false,
+                'message' => 'Your driver account is inactive.'
+            ], 403);
+        }
+    } elseif ($user['status'] !== 'ACTIVE') {
         ApiResponse::send([
             'success' => false,
             'message' => 'Invalid email or password.'

@@ -77,6 +77,8 @@ try {
     $sql = "
         SELECT
             d.id,
+            d.user_id,
+            u.email,
             d.vehicle_id,
             v.plate_number,
             v.brand,
@@ -87,9 +89,11 @@ try {
             d.phone,
             d.license_number,
             d.availability_status,
+            d.verification_status,
             d.created_at,
             d.updated_at
         FROM drivers d
+        LEFT JOIN users u ON d.user_id = u.id
         LEFT JOIN vehicles v ON d.vehicle_id = v.id
         LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
         $where

@@ -38,7 +38,7 @@ if ($search !== '') {
 }
 
 if ($role !== '') {
-    $allowedRoles = ['ADMIN', 'MANAGER', 'CUSTOMER'];
+    $allowedRoles = ['ADMIN', 'MANAGER', 'CUSTOMER', 'DRIVER'];
 
     if (!in_array($role, $allowedRoles, true)) {
         ApiResponse::send([
