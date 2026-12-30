@@ -41,6 +41,13 @@ body {
     flex-direction: column;
 }
 
+#appRoot {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    flex: 1;
+}
+
 a {
     color: var(--primary);
     text-decoration: none;
