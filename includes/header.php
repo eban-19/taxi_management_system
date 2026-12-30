@@ -10,6 +10,8 @@ $activeNav = $activeNav ?? '';
 
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 VisitorTracker::logPageView($requestPath);
+
+$isAdminOrManager = $currentUser && in_array($currentUser['role'], ['ADMIN', 'MANAGER'], true);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -17,42 +19,80 @@ VisitorTracker::logPageView($requestPath);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
-    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
-    <script src="/taxi_management_system/assets/js/api.js"></script>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=<?= filemtime(__DIR__ . '/../assets/css/styles.css') ?>">
+    <script src="/taxi_management_system/assets/js/api.js?v=<?= filemtime(__DIR__ . '/../assets/js/api.js') ?>"></script>
 </head>
 <body>
+<?php if ($currentUser): ?>
+<div class="app-layout">
+    <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
+    <aside id="appSidebar" class="sidebar">
+        <a href="/taxi_management_system/index.php" class="sidebar-brand">
+            <img src="/taxi_management_system/assets/images/logo.jpg" alt="Taxi Service Logo" class="brand-logo">
+            <span>Taxi Service</span>
+        </a>
+
+        <nav class="sidebar-nav">
+            <?php if ($isAdminOrManager): ?>
+                <div class="sidebar-section">Overview</div>
+                <a href="/taxi_management_system/admin/dashboard.php" class="sidebar-link <?= $activeNav === 'dashboard' ? 'active' : '' ?>">Dashboard</a>
+                <a href="/taxi_management_system/admin/statistics.php" class="sidebar-link <?= $activeNav === 'statistics' ? 'active' : '' ?>">Visitor Statistics</a>
+
+                <div class="sidebar-section">Operations</div>
+                <a href="/taxi_management_system/admin/bookings.php" class="sidebar-link <?= $activeNav === 'bookings' ? 'active' : '' ?>">Bookings</a>
+                <a href="/taxi_management_system/admin/services.php" class="sidebar-link <?= $activeNav === 'services' ? 'active' : '' ?>">Taxi Services</a>
+                <a href="/taxi_management_system/admin/vehicles.php" class="sidebar-link <?= $activeNav === 'vehicles' ? 'active' : '' ?>">Vehicles &amp; Types</a>
+                <a href="/taxi_management_system/admin/drivers.php" class="sidebar-link <?= $activeNav === 'drivers' ? 'active' : '' ?>">Drivers</a>
+
+                <?php if ($currentUser['role'] === 'ADMIN'): ?>
+                    <div class="sidebar-section">Administration</div>
+                    <a href="/taxi_management_system/admin/users.php" class="sidebar-link <?= $activeNav === 'users' ? 'active' : '' ?>">Users</a>
+                <?php endif; ?>
+            <?php else: ?>
+                <div class="sidebar-section">Customer Menu</div>
+                <a href="/taxi_management_system/tourist/index.php" class="sidebar-link <?= $activeNav === 'tourist_home' ? 'active' : '' ?>">Explore Portal</a>
+                <a href="/taxi_management_system/tourist/services.php" class="sidebar-link <?= $activeNav === 'tourist_services' ? 'active' : '' ?>">Taxi Services</a>
+                <a href="/taxi_management_system/tourist/booking.php" class="sidebar-link <?= $activeNav === 'tourist_booking' ? 'active' : '' ?>">Book a Taxi</a>
+                <a href="/taxi_management_system/tourist/bookings.php" class="sidebar-link <?= $activeNav === 'tourist_bookings' ? 'active' : '' ?>">My Bookings</a>
+            <?php endif; ?>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div>
+                <div class="sidebar-user-name"><?= htmlspecialchars($currentUser['full_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                <div class="sidebar-user-role"><?= htmlspecialchars($currentUser['role'], ENT_QUOTES, 'UTF-8') ?></div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" style="width: 100%;" onclick="logoutUser()">Sign Out</button>
+        </div>
+    </aside>
+
+    <div class="main-wrapper">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" class="nav-toggle sidebar-toggle" onclick="toggleSidebar(true)">Menu</button>
+                <span class="topbar-title"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></span>
+            </div>
+            <div class="actions-cell">
+                <?php if (!$isAdminOrManager): ?>
+                    <a href="/taxi_management_system/tourist/booking.php" class="btn btn-primary btn-sm">Quick Book</a>
+                <?php endif; ?>
+            </div>
+        </header>
+        <main class="content">
+<?php else: ?>
 <header class="navbar">
     <div class="nav-inner">
-        <a href="/taxi_management_system/index.php" class="nav-brand">Taxi Service System (Group 4)</a>
+        <a href="/taxi_management_system/index.php" class="nav-brand">
+            <img src="/taxi_management_system/assets/images/logo.jpg" alt="Taxi Service Logo" class="brand-logo">
+            <span>Taxi Service</span>
+        </a>
         <button class="nav-toggle" type="button" onclick="document.getElementById('navLinks').classList.toggle('open')">Menu</button>
         <nav id="navLinks" class="nav-links">
-            <?php if ($currentUser && in_array($currentUser['role'], ['ADMIN', 'MANAGER'], true)): ?>
-                <a href="/taxi_management_system/admin/dashboard.php" class="<?= $activeNav === 'dashboard' ? 'active' : '' ?>">Dashboard</a>
-                <?php if ($currentUser['role'] === 'ADMIN'): ?>
-                    <a href="/taxi_management_system/admin/users.php" class="<?= $activeNav === 'users' ? 'active' : '' ?>">Users</a>
-                <?php endif; ?>
-                <a href="/taxi_management_system/admin/services.php" class="<?= $activeNav === 'services' ? 'active' : '' ?>">Services</a>
-                <a href="/taxi_management_system/admin/vehicles.php" class="<?= $activeNav === 'vehicles' ? 'active' : '' ?>">Vehicles</a>
-                <a href="/taxi_management_system/admin/drivers.php" class="<?= $activeNav === 'drivers' ? 'active' : '' ?>">Drivers</a>
-                <a href="/taxi_management_system/admin/bookings.php" class="<?= $activeNav === 'bookings' ? 'active' : '' ?>">Bookings</a>
-                <a href="/taxi_management_system/admin/statistics.php" class="<?= $activeNav === 'statistics' ? 'active' : '' ?>">Statistics</a>
-            <?php else: ?>
-                <a href="/taxi_management_system/tourist/index.php" class="<?= $activeNav === 'tourist_home' ? 'active' : '' ?>">Tourist Portal</a>
-                <a href="/taxi_management_system/tourist/services.php" class="<?= $activeNav === 'tourist_services' ? 'active' : '' ?>">Taxi Services</a>
-                <?php if ($currentUser): ?>
-                    <a href="/taxi_management_system/tourist/booking.php" class="<?= $activeNav === 'tourist_booking' ? 'active' : '' ?>">Book Taxi</a>
-                    <a href="/taxi_management_system/tourist/bookings.php" class="<?= $activeNav === 'tourist_bookings' ? 'active' : '' ?>">My Bookings</a>
-                <?php endif; ?>
-            <?php endif; ?>
-
-            <?php if ($currentUser): ?>
-                <span class="nav-user"><?= htmlspecialchars($currentUser['full_name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($currentUser['role'], ENT_QUOTES, 'UTF-8') ?>)</span>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="logoutUser()">Logout</button>
-            <?php else: ?>
-                <a href="/taxi_management_system/auth/login.php" class="<?= $activeNav === 'login' ? 'active' : '' ?>">Login</a>
-                <a href="/taxi_management_system/auth/register.php" class="btn btn-primary btn-sm">Sign Up</a>
-            <?php endif; ?>
+            <a href="/taxi_management_system/tourist/index.php" class="<?= $activeNav === 'tourist_home' ? 'active' : '' ?>">Tourist Portal</a>
+            <a href="/taxi_management_system/auth/login.php" class="<?= $activeNav === 'login' ? 'active' : '' ?>">Login</a>
+            <a href="/taxi_management_system/auth/register.php" class="btn btn-primary btn-sm">Sign Up</a>
         </nav>
     </div>
 </header>
-<main class="container">
+<main class="public-main">
+<?php endif; ?>

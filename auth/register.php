@@ -10,48 +10,57 @@ if ($currentUser !== null) {
     exit;
 }
 
-$pageTitle = 'Register - Taxi Service Management System';
+$pageTitle = 'Sign Up - Taxi Service Management System';
 
 require __DIR__ . '/../includes/header.php';
 ?>
-<div class="card auth-box">
-    <h1>Customer Registration</h1>
-    <p class="page-subtitle" style="margin-bottom: 1rem;">Create a Customer account to browse and book taxi services.</p>
-
-    <div id="registerAlert" class="alert"></div>
-
-    <form id="registerForm" class="form-grid">
-        <div class="form-group">
-            <label for="full_name">Full Name</label>
-            <input type="text" id="full_name" required maxlength="150">
+<div class="auth-wrapper">
+    <div class="card auth-box">
+        <div class="auth-header">
+            <img src="/taxi_management_system/assets/images/logo.jpg" alt="Taxi Service Logo" class="auth-logo">
+            <h1>Create Your Account</h1>
+            <p class="page-subtitle">Sign up to browse taxi services and book rides.</p>
         </div>
 
-        <div class="form-group">
-            <label for="email">Email</label>
-            <input type="email" id="email" required maxlength="150">
+        <div id="registerAlert" class="alert"></div>
+
+        <form id="registerForm" class="form-grid">
+            <div class="form-grid form-grid-2">
+                <div class="form-group">
+                    <label for="full_name">Full Name</label>
+                    <input type="text" id="full_name" required maxlength="150" placeholder="John Doe">
+                </div>
+
+                <div class="form-group">
+                    <label for="phone">Phone (optional)</label>
+                    <input type="text" id="phone" maxlength="30" placeholder="+1 234 567 8900">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email Address</label>
+                <input type="email" id="email" required maxlength="150" placeholder="you@example.com">
+            </div>
+
+            <div class="form-grid form-grid-2">
+                <div class="form-group">
+                    <label for="password">Password (min 8 chars)</label>
+                    <input type="password" id="password" required minlength="8" maxlength="72" placeholder="Min 8 characters">
+                </div>
+
+                <div class="form-group">
+                    <label for="password_confirmation">Confirm Password</label>
+                    <input type="password" id="password_confirmation" required minlength="8" maxlength="72" placeholder="Re-enter password">
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.25rem;">Create Account</button>
+        </form>
+
+        <div class="auth-footer">
+            Already have an account? <a href="/taxi_management_system/auth/login.php">Sign in</a>
         </div>
-
-        <div class="form-group">
-            <label for="phone">Phone (optional)</label>
-            <input type="text" id="phone" maxlength="30">
-        </div>
-
-        <div class="form-group">
-            <label for="password">Password (min 8 characters)</label>
-            <input type="password" id="password" required minlength="8" maxlength="72">
-        </div>
-
-        <div class="form-group">
-            <label for="password_confirmation">Confirm Password</label>
-            <input type="password" id="password_confirmation" required minlength="8" maxlength="72">
-        </div>
-
-        <button type="submit" class="btn btn-primary">Create Account</button>
-    </form>
-
-    <p class="page-subtitle" style="margin-top: 1rem;">
-        Already have an account? <a href="/taxi_management_system/auth/login.php">Sign in</a>
-    </p>
+    </div>
 </div>
 
 <script>

@@ -1,6 +1,21 @@
+<?php if ($currentUser ?? null): ?>
+        </main>
+        <footer class="footer">
+            &copy; <?= date('Y') ?> Taxi Service Management System
+        </footer>
+    </div>
+</div>
+<script>
+function toggleSidebar(open) {
+    document.getElementById('appSidebar')?.classList.toggle('open', open);
+    document.getElementById('sidebarOverlay')?.classList.toggle('open', open);
+}
+</script>
+<?php else: ?>
 </main>
 <footer class="footer">
-    Group 4 &mdash; Taxi Service Management System &bull; Plain PHP + PDO + REST + MySQL
+    &copy; <?= date('Y') ?> Taxi Service Management System
 </footer>
+<?php endif; ?>
 </body>
 </html>

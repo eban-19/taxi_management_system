@@ -18,29 +18,34 @@ $activeNav = 'login';
 
 require __DIR__ . '/../includes/header.php';
 ?>
-<div class="card auth-box">
-    <h1>Sign In</h1>
-    <p class="page-subtitle" style="margin-bottom: 1rem;">Sign in with your Customer, Manager, or Admin account.</p>
-
-    <div id="loginAlert" class="alert"></div>
-
-    <form id="loginForm" class="form-grid">
-        <div class="form-group">
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" required autocomplete="email">
+<div class="auth-wrapper">
+    <div class="card auth-box">
+        <div class="auth-header">
+            <img src="/taxi_management_system/assets/images/logo.jpg" alt="Taxi Service Logo" class="auth-logo">
+            <h1>Welcome Back</h1>
+            <p class="page-subtitle">Sign in to manage bookings or order a taxi.</p>
         </div>
 
-        <div class="form-group">
-            <label for="password">Password</label>
-            <input type="password" id="password" name="password" required autocomplete="current-password">
+        <div id="loginAlert" class="alert"></div>
+
+        <form id="loginForm" class="form-grid">
+            <div class="form-group">
+                <label for="email">Email Address</label>
+                <input type="email" id="email" name="email" required autocomplete="email" placeholder="you@example.com">
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="Enter your password">
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.25rem;">Sign In</button>
+        </form>
+
+        <div class="auth-footer">
+            New customer? <a href="/taxi_management_system/auth/register.php">Create an account</a>
         </div>
-
-        <button type="submit" class="btn btn-primary">Login</button>
-    </form>
-
-    <p class="page-subtitle" style="margin-top: 1rem;">
-        New customer? <a href="/taxi_management_system/auth/register.php">Create an account</a>
-    </p>
+    </div>
 </div>
 
 <script>
