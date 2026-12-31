@@ -3,37 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Vehicles &amp; Types - Admin</title>
-    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+    <title>Vehicles - Taxi Service Management System</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=3">
 </head>
 <body>
 <div id="appRoot">
     <div id="pageContent">
         <div class="page-header">
             <div>
-                <h1>Vehicles &amp; Vehicle Types</h1>
-                <p class="page-subtitle">Manage vehicle categories, capacities, and fleet availability.</p>
+                <h1 id="pageHeading">Fleet Vehicles</h1>
+                <p class="page-subtitle" id="pageSub">Register company vehicles, update details, and manage availability.</p>
             </div>
-            <div class="actions-cell">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="openCreateTypeModal()">+ Add Vehicle Type</button>
-                <button type="button" class="btn btn-primary btn-sm" onclick="openCreateVehicleModal()">+ Add Vehicle</button>
-            </div>
+            <div id="headerActions"></div>
         </div>
 
         <div id="vehiclesAlert" class="alert"></div>
 
         <div class="card">
-            <h2>Vehicle Types</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Type</th><th>Capacity</th><th>Description</th><th>Vehicles</th><th>Actions</th></tr></thead>
-                    <tbody id="typesBody"></tbody>
-                </table>
-            </div>
-        </div>
-
-        <div class="card">
-            <h2>Fleet Vehicles</h2>
             <div class="toolbar">
                 <input type="text" id="searchInput" placeholder="Search plate, brand, model...">
                 <select id="typeFilter"><option value="">All Types</option></select>
@@ -50,7 +36,9 @@
             <div class="table-wrap">
                 <table>
                     <thead>
-                        <tr><th>ID</th><th>Plate</th><th>Type (Cap.)</th><th>Brand / Model</th><th>Driver</th><th>Status</th><th>Actions</th></tr>
+                        <tr>
+                            <th>ID</th><th>Plate</th><th>Type (Cap.)</th><th>Brand / Model</th><th>Driver</th><th>Status</th><th id="actionsColHeader">Actions</th>
+                        </tr>
                     </thead>
                     <tbody id="vehiclesBody"></tbody>
                 </table>
@@ -58,29 +46,7 @@
             <div class="pagination" id="paginationBar"></div>
         </div>
 
-        <!-- Vehicle Type Modal -->
-        <div id="typeModal" class="modal-backdrop">
-            <div class="modal">
-                <div class="modal-header">
-                    <h2 id="typeFormTitle">Add Vehicle Type</h2>
-                    <button type="button" class="modal-close" onclick="closeModal('typeModal')">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <form id="typeForm" class="form-grid">
-                        <input type="hidden" id="type_id">
-                        <div class="form-group"><label for="type_name">Type Name</label><input type="text" id="type_name" required maxlength="100"></div>
-                        <div class="form-group"><label for="passenger_capacity">Passenger Capacity</label><input type="number" id="passenger_capacity" min="1" max="100" required></div>
-                        <div class="form-group"><label for="type_description">Description</label><input type="text" id="type_description" maxlength="1000"></div>
-                        <div class="actions-cell">
-                            <button type="submit" class="btn btn-primary" id="saveTypeBtn">Create Type</button>
-                            <button type="button" class="btn btn-secondary" onclick="closeModal('typeModal')">Cancel</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-
-        <!-- Vehicle Modal -->
+        <!-- Vehicle Modal (Manager only) -->
         <div id="vehicleModal" class="modal-backdrop">
             <div class="modal">
                 <div class="modal-header">
@@ -108,29 +74,11 @@
     </div>
 </div>
 <script src="/taxi_management_system/assets/js/config.js"></script>
-<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/api.js?v=3"></script>
 <script src="/taxi_management_system/assets/js/auth.js"></script>
 <script src="/taxi_management_system/assets/js/navigation.js"></script>
 <script>
-let isAdmin = false;
-
-function openCreateTypeModal() {
-    document.getElementById('type_id').value = '';
-    document.getElementById('typeForm').reset();
-    document.getElementById('typeFormTitle').textContent = 'Add Vehicle Type';
-    document.getElementById('saveTypeBtn').textContent = 'Create Type';
-    openModal('typeModal');
-}
-
-function editType(t) {
-    document.getElementById('type_id').value = t.id;
-    document.getElementById('type_name').value = t.type_name;
-    document.getElementById('passenger_capacity').value = t.passenger_capacity;
-    document.getElementById('type_description').value = t.description || '';
-    document.getElementById('typeFormTitle').textContent = `Edit Type #${t.id}`;
-    document.getElementById('saveTypeBtn').textContent = 'Update Type';
-    openModal('typeModal');
-}
+let isManager = false;
 
 function openCreateVehicleModal() {
     document.getElementById('vehicle_id').value = '';
@@ -152,35 +100,14 @@ function editVehicle(v) {
     openModal('vehicleModal');
 }
 
-async function loadVehicleTypes() {
+async function loadVehicleTypeFilter() {
     try {
         const res = await apiFetch('/vehicle-types/index.php?limit=100');
-        const types = res.data.vehicle_types;
-
-        document.getElementById('typesBody').innerHTML = types.map(t => `
-            <tr>
-                <td><strong>${escapeHtml(t.type_name)}</strong></td>
-                <td>${escapeHtml(t.passenger_capacity)}</td>
-                <td>${escapeHtml(t.description || '-')}</td>
-                <td>${escapeHtml(t.vehicle_count)}</td>
-                <td>
-                    <div class="dropdown">
-                        <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
-                        <div class="dropdown-menu">
-                            <button type="button" class="dropdown-item" onclick='editType(${JSON.stringify(t)})'>Edit Type</button>
-                            ${isAdmin ? `<button type="button" class="dropdown-item danger" onclick="deleteType(${Number(t.id)})">Delete Type</button>` : ''}
-                        </div>
-                    </div>
-                </td>
-            </tr>
-        `).join('');
-
+        const types = res.data.vehicle_types || [];
         const opts = types.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.type_name)} (${escapeHtml(t.passenger_capacity)} pax)</option>`).join('');
         document.getElementById('vehicle_type_id').innerHTML = opts;
         document.getElementById('typeFilter').innerHTML = '<option value="">All Types</option>' + opts;
-    } catch (err) {
-        showAlert('vehiclesAlert', err.message, 'error');
-    }
+    } catch (_) {}
 }
 
 async function loadVehicles(page = 1) {
@@ -205,23 +132,27 @@ async function loadVehicles(page = 1) {
                 <td>${escapeHtml([v.brand, v.model, v.manufacture_year].filter(Boolean).join(' ') || '-')}</td>
                 <td>${escapeHtml(v.driver_name || '-')}</td>
                 <td>
-                    <select onchange="changeVehicleStatus(${Number(v.id)}, this.value)">
-                        <option value="AVAILABLE" ${v.availability_status === 'AVAILABLE' ? 'selected' : ''}>AVAILABLE</option>
-                        <option value="ASSIGNED" ${v.availability_status === 'ASSIGNED' ? 'selected' : ''}>ASSIGNED</option>
-                        <option value="MAINTENANCE" ${v.availability_status === 'MAINTENANCE' ? 'selected' : ''}>MAINTENANCE</option>
-                        <option value="INACTIVE" ${v.availability_status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
-                    </select>
+                    ${isManager ? `
+                        <select onchange="changeVehicleStatus(${Number(v.id)}, this.value)">
+                            <option value="AVAILABLE" ${v.availability_status === 'AVAILABLE' ? 'selected' : ''}>AVAILABLE</option>
+                            <option value="ASSIGNED" ${v.availability_status === 'ASSIGNED' ? 'selected' : ''}>ASSIGNED</option>
+                            <option value="MAINTENANCE" ${v.availability_status === 'MAINTENANCE' ? 'selected' : ''}>MAINTENANCE</option>
+                            <option value="INACTIVE" ${v.availability_status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
+                        </select>
+                    ` : statusBadge(v.availability_status)}
                 </td>
-                <td>
-                    <div class="dropdown">
-                        <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
-                        <div class="dropdown-menu">
-                            <button type="button" class="dropdown-item" onclick='editVehicle(${JSON.stringify(v)})'>Edit Vehicle</button>
+                ${isManager ? `
+                    <td>
+                        <div class="dropdown">
+                            <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                            <div class="dropdown-menu">
+                                <button type="button" class="dropdown-item" onclick='editVehicle(${JSON.stringify(v)})'>Edit Vehicle</button>
+                            </div>
                         </div>
-                    </div>
-                </td>
+                    </td>
+                ` : ''}
             </tr>
-        `).join('') : '<tr><td colspan="7">No vehicles found.</td></tr>';
+        `).join('') : `<tr><td colspan="${isManager ? 7 : 6}">No vehicles found.</td></tr>`;
 
         const totalPages = Math.max(1, pagination.total_pages || 1);
         document.getElementById('paginationBar').innerHTML = `
@@ -231,18 +162,6 @@ async function loadVehicles(page = 1) {
                 <button type="button" class="btn btn-secondary btn-sm" ${pagination.current_page >= totalPages ? 'disabled' : ''} onclick="loadVehicles(${pagination.current_page + 1})">Next</button>
             </div>
         `;
-    } catch (err) {
-        showAlert('vehiclesAlert', err.message, 'error');
-    }
-}
-
-async function deleteType(id) {
-    if (!confirm('Delete this vehicle type?')) return;
-    clearAlert('vehiclesAlert');
-    try {
-        await apiFetch(`/vehicle-types/delete.php?id=${id}`, { method: 'DELETE' });
-        showAlert('vehiclesAlert', 'Vehicle type deleted.', 'success');
-        loadVehicleTypes();
     } catch (err) {
         showAlert('vehiclesAlert', err.message, 'error');
     }
@@ -263,34 +182,18 @@ async function changeVehicleStatus(id, availability_status) {
 (async () => {
     const user = await requireAuth(['ADMIN', 'MANAGER']);
     if (!user) return;
-    isAdmin = user.role === 'ADMIN';
-    renderLayout(user, { activeNav: 'vehicles', pageTitle: 'Vehicles & Vehicle Types' });
+    isManager = user.role === 'MANAGER';
+    renderLayout(user, { activeNav: 'vehicles', pageTitle: isManager ? 'Vehicles' : 'Vehicles (Monitoring)' });
 
-    document.getElementById('typeForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        clearAlert('vehiclesAlert');
-        const id = document.getElementById('type_id').value;
-        const payload = {
-            type_name: document.getElementById('type_name').value.trim(),
-            passenger_capacity: Number(document.getElementById('passenger_capacity').value),
-            description: document.getElementById('type_description').value.trim()
-        };
-
-        try {
-            if (id) {
-                await apiFetch(`/vehicle-types/update.php?id=${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-                showAlert('vehiclesAlert', 'Vehicle type updated.', 'success');
-            } else {
-                await apiFetch('/vehicle-types/create.php', { method: 'POST', body: JSON.stringify(payload) });
-                showAlert('vehiclesAlert', 'Vehicle type created.', 'success');
-            }
-            closeModal('typeModal');
-            await loadVehicleTypes();
-            loadVehicles(1);
-        } catch (err) {
-            showAlert('vehiclesAlert', err.message, 'error');
-        }
-    });
+    if (isManager) {
+        document.getElementById('headerActions').innerHTML =
+            '<button type="button" class="btn btn-primary btn-sm" onclick="openCreateVehicleModal()">+ Add Vehicle</button>';
+    } else {
+        document.getElementById('pageHeading').textContent = 'Vehicles (Read-Only Monitoring)';
+        document.getElementById('pageSub').textContent = 'Inspect company fleet vehicles and availability. Vehicle management is handled by Managers.';
+        document.getElementById('headerActions').innerHTML = '<span class="badge badge-info">Read-Only Monitoring</span>';
+        document.getElementById('actionsColHeader').style.display = 'none';
+    }
 
     document.getElementById('vehicleForm').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -314,14 +217,13 @@ async function changeVehicleStatus(id, availability_status) {
                 showAlert('vehiclesAlert', 'Vehicle added.', 'success');
             }
             closeModal('vehicleModal');
-            await loadVehicleTypes();
             loadVehicles(1);
         } catch (err) {
             showAlert('vehiclesAlert', err.message, 'error');
         }
     });
 
-    await loadVehicleTypes();
+    await loadVehicleTypeFilter();
     loadVehicles(1);
 })();
 </script>

@@ -30,22 +30,43 @@ function renderLayout(user, options = {}) {
         const isDriver = user.role === 'DRIVER';
 
         let navHtml = '';
-        if (isAdminOrManager) {
+        if (user.role === 'ADMIN') {
             navHtml = `
                 <div class="sidebar-section">Overview</div>
                 <a href="${bp}/admin/dashboard.html" class="sidebar-link ${activeNav === 'dashboard' ? 'active' : ''}">Dashboard</a>
                 <a href="${bp}/admin/statistics.html" class="sidebar-link ${activeNav === 'statistics' ? 'active' : ''}">Visitor Statistics</a>
+
+                <div class="sidebar-section">User Management</div>
+                <a href="${bp}/admin/users.html" class="sidebar-link ${activeNav === 'users' ? 'active' : ''}">Users</a>
+                <a href="${bp}/admin/driver-applications.html" class="sidebar-link ${activeNav === 'driver_applications' ? 'active' : ''}">Driver Applications</a>
+
+                <div class="sidebar-section">System Management</div>
+                <a href="${bp}/admin/vehicle-types.html" class="sidebar-link ${activeNav === 'vehicle_types' ? 'active' : ''}">Vehicle Types</a>
+                <a href="${bp}/admin/overrides.html" class="sidebar-link ${activeNav === 'overrides' ? 'active' : ''}">Override Requests</a>
+
+                <div class="sidebar-section">Monitoring</div>
+                <a href="${bp}/admin/bookings.html" class="sidebar-link ${activeNav === 'bookings' ? 'active' : ''}">Bookings</a>
+                <a href="${bp}/admin/services.html" class="sidebar-link ${activeNav === 'services' ? 'active' : ''}">Taxi Services</a>
+                <a href="${bp}/admin/vehicles.html" class="sidebar-link ${activeNav === 'vehicles' ? 'active' : ''}">Vehicles</a>
+                <a href="${bp}/admin/drivers.html" class="sidebar-link ${activeNav === 'drivers' ? 'active' : ''}">Drivers</a>
+
+                <div class="sidebar-section">Account</div>
+                <a href="${bp}/profile.html" class="sidebar-link ${activeNav === 'profile_settings' ? 'active' : ''}">Profile Settings</a>
+            `;
+        } else if (user.role === 'MANAGER') {
+            navHtml = `
+                <div class="sidebar-section">Overview</div>
+                <a href="${bp}/admin/dashboard.html" class="sidebar-link ${activeNav === 'dashboard' ? 'active' : ''}">Dashboard</a>
+                <a href="${bp}/admin/statistics.html" class="sidebar-link ${activeNav === 'statistics' ? 'active' : ''}">Visitor Statistics</a>
+
                 <div class="sidebar-section">Operations</div>
                 <a href="${bp}/admin/bookings.html" class="sidebar-link ${activeNav === 'bookings' ? 'active' : ''}">Bookings</a>
-                <a href="${bp}/admin/overrides.html" class="sidebar-link ${activeNav === 'overrides' ? 'active' : ''}">Override Requests</a>
                 <a href="${bp}/admin/services.html" class="sidebar-link ${activeNav === 'services' ? 'active' : ''}">Taxi Services</a>
-                <a href="${bp}/admin/vehicles.html" class="sidebar-link ${activeNav === 'vehicles' ? 'active' : ''}">Vehicles &amp; Types</a>
+                <a href="${bp}/admin/vehicles.html" class="sidebar-link ${activeNav === 'vehicles' ? 'active' : ''}">Vehicles</a>
                 <a href="${bp}/admin/drivers.html" class="sidebar-link ${activeNav === 'drivers' ? 'active' : ''}">Drivers</a>
-                ${user.role === 'ADMIN' ? `
-                    <div class="sidebar-section">Administration</div>
-                    <a href="${bp}/admin/users.html" class="sidebar-link ${activeNav === 'users' ? 'active' : ''}">Users</a>
-                    <a href="${bp}/admin/driver-applications.html" class="sidebar-link ${activeNav === 'driver_applications' ? 'active' : ''}">Driver Applications</a>
-                ` : ''}
+
+                <div class="sidebar-section">Account</div>
+                <a href="${bp}/profile.html" class="sidebar-link ${activeNav === 'profile_settings' ? 'active' : ''}">Profile Settings</a>
             `;
         } else if (isDriver) {
             navHtml = `

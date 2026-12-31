@@ -90,6 +90,9 @@ try {
             d.license_number,
             d.availability_status,
             d.verification_status,
+            d.is_online,
+            d.last_online_at,
+            (SELECT COUNT(*) FROM bookings b WHERE b.driver_id = d.id AND b.booking_status IN ('CONFIRMED', 'IN_PROGRESS')) AS active_booking_count,
             d.created_at,
             d.updated_at
         FROM drivers d

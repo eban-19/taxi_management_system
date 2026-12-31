@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profile Settings - Taxi Service Management System</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=3">
+</head>
+<body>
+<div id="appRoot">
+    <div id="pageContent">
+        <div class="page-header">
+            <div>
+                <h1>Profile Settings</h1>
+                <p class="page-subtitle">Manage your account name and contact phone number.</p>
+            </div>
+        </div>
+
+        <div id="profileAlert" class="alert"></div>
+
+        <div class="grid grid-2">
+            <div class="card">
+                <h2>Account Details</h2>
+                <form id="profileForm" class="form-grid">
+                    <div class="form-group">
+                        <label for="full_name">Full Name</label>
+                        <input type="text" id="full_name" required maxlength="150">
+                    </div>
+                    <div class="form-group">
+                        <label for="phone">Phone Number</label>
+                        <input type="text" id="phone" maxlength="30">
+                    </div>
+                    <div>
+                        <button type="submit" class="btn btn-primary">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Role &amp; Status</h2>
+                <div id="accountSummary"></div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="/taxi_management_system/assets/js/config.js"></script>
+<script src="/taxi_management_system/assets/js/api.js?v=3"></script>
+<script src="/taxi_management_system/assets/js/auth.js"></script>
+<script src="/taxi_management_system/assets/js/navigation.js?v=3"></script>
+<script>
+(async () => {
+    const user = await requireAuth(['ADMIN', 'MANAGER', 'CUSTOMER', 'DRIVER']);
+    if (!user) return;
+    renderLayout(user, { activeNav: 'profile_settings', pageTitle: 'Profile Settings' });
+
+    document.getElementById('full_name').value = user.full_name || '';
+    document.getElementById('phone').value = user.phone || '';
+    document.getElementById('accountSummary').innerHTML = `
+        <p style="font-size: 0.94rem; line-height: 1.85;">
+            <strong>Email:</strong> ${escapeHtml(user.email)}<br>
+            <strong>Role:</strong> ${statusBadge(user.role)}<br>
+            <strong>Status:</strong> ${statusBadge(user.status)}
+        </p>
+    `;
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearAlert('profileAlert');
+        try {
+            const res = await apiFetch('/auth/profile.php', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    full_name: document.getElementById('full_name').value.trim(),
+                    phone: document.getElementById('phone').value.trim()
+                })
+            });
+            showAlert('profileAlert', res.message, 'success');
+        } catch (err) {
+            showAlert('profileAlert', err.message, 'error');
+        }
+    });
+})();
+</script>
+</body>
+</html>

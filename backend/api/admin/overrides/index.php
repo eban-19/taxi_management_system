@@ -13,12 +13,17 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     ], 405);
 }
 
-Auth::requireRole(['ADMIN', 'MANAGER']);
+$user = Auth::requireRole(['ADMIN', 'MANAGER']);
 $db = Database::getConnection();
 
 $status = strtoupper(trim($_GET['status'] ?? ''));
 $conditions = [];
 $params = [];
+
+if ($user['role'] === 'MANAGER') {
+    $conditions[] = 'r.requested_by = :requested_by';
+    $params['requested_by'] = (int) $user['id'];
+}
 
 if ($status !== '' && $status !== 'ALL') {
     if (!in_array($status, ['PENDING', 'APPROVED', 'REJECTED'], true)) {

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vehicle Types - Admin</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=3">
+</head>
+<body>
+<div id="appRoot">
+    <div id="pageContent">
+        <div class="page-header">
+            <div>
+                <h1>Vehicle Types</h1>
+                <p class="page-subtitle">Configure system-wide vehicle categories and passenger capacities.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openCreateTypeModal()">+ Create Type</button>
+        </div>
+
+        <div id="typesAlert" class="alert"></div>
+
+        <div class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Type Name</th><th>Passenger Capacity</th><th>Description</th><th>Vehicles</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody id="typesBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Vehicle Type Modal -->
+        <div id="typeModal" class="modal-backdrop">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2 id="typeFormTitle">Create Vehicle Type</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('typeModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <form id="typeForm" class="form-grid">
+                        <input type="hidden" id="type_id">
+                        <div class="form-group"><label for="type_name">Type Name</label><input type="text" id="type_name" required maxlength="100"></div>
+                        <div class="form-group"><label for="passenger_capacity">Passenger Capacity</label><input type="number" id="passenger_capacity" min="1" max="100" required></div>
+                        <div class="form-group"><label for="type_description">Description</label><input type="text" id="type_description" maxlength="1000"></div>
+                        <div class="actions-cell">
+                            <button type="submit" class="btn btn-primary" id="saveTypeBtn">Create Type</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('typeModal')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="/taxi_management_system/assets/js/config.js"></script>
+<script src="/taxi_management_system/assets/js/api.js?v=3"></script>
+<script src="/taxi_management_system/assets/js/auth.js"></script>
+<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script>
+function openCreateTypeModal() {
+    document.getElementById('type_id').value = '';
+    document.getElementById('typeForm').reset();
+    document.getElementById('typeFormTitle').textContent = 'Create Vehicle Type';
+    document.getElementById('saveTypeBtn').textContent = 'Create Type';
+    openModal('typeModal');
+}
+
+function editType(t) {
+    document.getElementById('type_id').value = t.id;
+    document.getElementById('type_name').value = t.type_name;
+    document.getElementById('passenger_capacity').value = t.passenger_capacity;
+    document.getElementById('type_description').value = t.description || '';
+    document.getElementById('typeFormTitle').textContent = `Edit Vehicle Type #${t.id}`;
+    document.getElementById('saveTypeBtn').textContent = 'Update Type';
+    openModal('typeModal');
+}
+
+async function loadVehicleTypes() {
+    clearAlert('typesAlert');
+    try {
+        const res = await apiFetch('/vehicle-types/index.php?limit=100');
+        const types = res.data.vehicle_types || [];
+
+        document.getElementById('typesBody').innerHTML = types.length ? types.map(t => `
+            <tr>
+                <td>${escapeHtml(t.id)}</td>
+                <td><strong>${escapeHtml(t.type_name)}</strong></td>
+                <td>${escapeHtml(t.passenger_capacity)}</td>
+                <td>${escapeHtml(t.description || '-')}</td>
+                <td>${escapeHtml(t.vehicle_count)}</td>
+                <td>
+                    <div class="dropdown">
+                        <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                        <div class="dropdown-menu">
+                            <button type="button" class="dropdown-item" onclick='editType(${JSON.stringify(t)})'>Edit Type</button>
+                            <button type="button" class="dropdown-item danger" onclick="deleteType(${Number(t.id)})">Delete Type</button>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        `).join('') : '<tr><td colspan="6">No vehicle types found.</td></tr>';
+    } catch (err) {
+        showAlert('typesAlert', err.message, 'error');
+    }
+}
+
+async function deleteType(id) {
+    if (!confirm('Are you sure you want to delete this vehicle type? Types in use by vehicles cannot be deleted.')) return;
+    clearAlert('typesAlert');
+    try {
+        await apiFetch(`/vehicle-types/delete.php?id=${id}`, { method: 'DELETE' });
+        showAlert('typesAlert', 'Vehicle type deleted successfully.', 'success');
+        loadVehicleTypes();
+    } catch (err) {
+        showAlert('typesAlert', err.message, 'error');
+    }
+}
+
+(async () => {
+    const user = await requireAuth(['ADMIN']);
+    if (!user) return;
+    renderLayout(user, { activeNav: 'vehicle_types', pageTitle: 'Vehicle Types' });
+
+    document.getElementById('typeForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearAlert('typesAlert');
+        const id = document.getElementById('type_id').value;
+        const payload = {
+            type_name: document.getElementById('type_name').value.trim(),
+            passenger_capacity: Number(document.getElementById('passenger_capacity').value),
+            description: document.getElementById('type_description').value.trim()
+        };
+
+        try {
+            if (id) {
+                await apiFetch(`/vehicle-types/update.php?id=${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+                showAlert('typesAlert', 'Vehicle type updated successfully.', 'success');
+            } else {
+                await apiFetch('/vehicle-types/create.php', { method: 'POST', body: JSON.stringify(payload) });
+                showAlert('typesAlert', 'Vehicle type created successfully.', 'success');
+            }
+            closeModal('typeModal');
+            loadVehicleTypes();
+        } catch (err) {
+            showAlert('typesAlert', err.message, 'error');
+        }
+    });
+
+    loadVehicleTypes();
+})();
+</script>
+</body>
+</html>

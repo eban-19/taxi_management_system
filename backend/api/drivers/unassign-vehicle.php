@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'PATCH') {
     ], 405);
 }
 
-Auth::requireRole(['ADMIN', 'MANAGER']);
+Auth::requireRole(['MANAGER']);
 
 if (!Csrf::validate()) {
     ApiResponse::send([

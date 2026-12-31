@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     ], 405);
 }
 
-$user = Auth::requireRole(['ADMIN', 'MANAGER']);
+$user = Auth::requireRole(['MANAGER']);
 
 if (!Csrf::validate()) {
     ApiResponse::send([

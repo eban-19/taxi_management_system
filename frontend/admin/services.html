@@ -4,17 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage Taxi Services - Admin</title>
-    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=3">
 </head>
 <body>
 <div id="appRoot">
     <div id="pageContent">
         <div class="page-header">
             <div>
-                <h1>Taxi Services</h1>
-                <p class="page-subtitle">Configure taxi service pricing and eligible vehicle types.</p>
+                <h1 id="pageHeading">Taxi Services</h1>
+                <p class="page-subtitle" id="pageSub">Configure taxi service pricing and eligible vehicle types.</p>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openCreateServiceModal()">+ Add Taxi Service</button>
+            <div id="headerActions"></div>
         </div>
 
         <div id="servicesAlert" class="alert"></div>
@@ -33,7 +33,7 @@
             <div class="table-wrap">
                 <table>
                     <thead>
-                        <tr><th>ID</th><th>Service Name</th><th>Provider</th><th>Base / Per km</th><th>Eligible Vehicle Types</th><th>Status</th><th>Actions</th></tr>
+                        <tr><th>ID</th><th>Service Name</th><th>Provider</th><th>Base / Per km</th><th>Eligible Vehicle Types</th><th>Status</th><th id="actionsColHeader">Actions</th></tr>
                     </thead>
                     <tbody id="servicesBody"></tbody>
                 </table>
@@ -70,7 +70,7 @@
     </div>
 </div>
 <script src="/taxi_management_system/assets/js/config.js"></script>
-<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/api.js?v=3"></script>
 <script src="/taxi_management_system/assets/js/auth.js"></script>
 <script src="/taxi_management_system/assets/js/navigation.js"></script>
 <script>
@@ -134,7 +134,7 @@ async function loadServices(page = 1) {
         const { services, pagination } = res.data;
 
         document.getElementById('servicesBody').innerHTML = services.length ? services.map(s => {
-            const canModify = currentUserRole === 'ADMIN' || Number(s.provider_id) === currentUserId;
+            const canModify = currentUserRole === 'MANAGER' && Number(s.provider_id) === currentUserId;
             const nextStatus = s.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
             const typesHtml = (s.eligible_vehicle_types || []).length
                 ? s.eligible_vehicle_types.map(vt => `<span class="badge badge-info" style="margin: 2px;">${escapeHtml(vt.type_name)}</span>`).join('')
@@ -148,23 +148,25 @@ async function loadServices(page = 1) {
                     <td>$${Number(s.base_fare).toFixed(2)} + $${Number(s.price_per_km).toFixed(2)}/km</td>
                     <td>${typesHtml}</td>
                     <td>${statusBadge(s.status)}</td>
-                    <td>
-                        ${canModify ? `
-                            <div class="dropdown">
-                                <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
-                                <div class="dropdown-menu">
-                                    <button type="button" class="dropdown-item" onclick='editService(${JSON.stringify(s)})'>Edit Service</button>
-                                    <button type="button" class="dropdown-item ${s.status === 'ACTIVE' ? 'danger' : 'success'}"
-                                        onclick="toggleServiceStatus(${Number(s.id)}, '${nextStatus}')">
-                                        ${s.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                                    </button>
+                    ${currentUserRole === 'MANAGER' ? `
+                        <td>
+                            ${canModify ? `
+                                <div class="dropdown">
+                                    <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                                    <div class="dropdown-menu">
+                                        <button type="button" class="dropdown-item" onclick='editService(${JSON.stringify(s)})'>Edit Service</button>
+                                        <button type="button" class="dropdown-item ${s.status === 'ACTIVE' ? 'danger' : 'success'}"
+                                            onclick="toggleServiceStatus(${Number(s.id)}, '${nextStatus}')">
+                                            ${s.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        ` : '<span class="page-subtitle">Read-only</span>'}
-                    </td>
+                            ` : '<span class="page-subtitle">Other provider</span>'}
+                        </td>
+                    ` : ''}
                 </tr>
             `;
-        }).join('') : '<tr><td colspan="7">No taxi services found.</td></tr>';
+        }).join('') : `<tr><td colspan="${currentUserRole === 'MANAGER' ? 7 : 6}">No taxi services found.</td></tr>`;
 
         const totalPages = Math.max(1, pagination.total_pages || 1);
         document.getElementById('paginationBar').innerHTML = `
@@ -195,9 +197,19 @@ async function toggleServiceStatus(id, status) {
     if (!user) return;
     currentUserId = Number(user.id);
     currentUserRole = user.role;
-    renderLayout(user, { activeNav: 'services', pageTitle: 'Taxi Services' });
+    const isManager = user.role === 'MANAGER';
+    renderLayout(user, { activeNav: 'services', pageTitle: isManager ? 'Taxi Services' : 'Taxi Services (Monitoring)' });
 
-    await loadVehicleTypeCheckboxes();
+    if (isManager) {
+        document.getElementById('headerActions').innerHTML =
+            '<button type="button" class="btn btn-primary btn-sm" onclick="openCreateServiceModal()">+ Add Taxi Service</button>';
+        await loadVehicleTypeCheckboxes();
+    } else {
+        document.getElementById('pageHeading').textContent = 'Taxi Services (Read-Only Monitoring)';
+        document.getElementById('pageSub').textContent = 'Inspect taxi service offerings and eligible vehicle types. Service editing is handled by Managers.';
+        document.getElementById('headerActions').innerHTML = '<span class="badge badge-info">Read-Only Monitoring</span>';
+        document.getElementById('actionsColHeader').style.display = 'none';
+    }
 
     document.getElementById('serviceForm').addEventListener('submit', async (e) => {
         e.preventDefault();

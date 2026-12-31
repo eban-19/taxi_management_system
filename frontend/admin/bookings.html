@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage Bookings - Admin</title>
-    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=3">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
@@ -12,10 +12,10 @@
     <div id="pageContent">
         <div class="page-header">
             <div>
-                <h1>Booking Management</h1>
-                <p class="page-subtitle">Assign eligible vehicles and approved drivers, confirm/reject bookings, and monitor trips.</p>
+                <h1 id="pageHeading">Booking Management</h1>
+                <p class="page-subtitle" id="pageSub">Assign eligible vehicles and approved drivers, confirm/reject bookings, and monitor trips.</p>
             </div>
-            <a href="/taxi_management_system/admin/overrides.html" class="btn btn-secondary btn-sm">Override Requests</a>
+            <div id="headerActions"></div>
         </div>
 
         <div id="bookingsAlert" class="alert"></div>
@@ -133,7 +133,7 @@
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/taxi_management_system/assets/js/config.js"></script>
-<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/api.js?v=3"></script>
 <script src="/taxi_management_system/assets/js/auth.js"></script>
 <script src="/taxi_management_system/assets/js/navigation.js"></script>
 <script>
@@ -147,6 +147,7 @@ const managerTransitionsMap = {
 };
 
 let detailMapInstance = null;
+let isManager = false;
 
 async function loadFilterOptions() {
     try {
@@ -259,14 +260,14 @@ async function loadBookings(page = 1) {
                             <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
                             <div class="dropdown-menu">
                                 <button type="button" class="dropdown-item" onclick="viewHistory(${Number(b.id)})">View Details &amp; Audit</button>
-                                ${['PENDING', 'CONFIRMED'].includes(b.booking_status)
+                                ${isManager && ['PENDING', 'CONFIRMED'].includes(b.booking_status)
                                     ? `<button type="button" class="dropdown-item" onclick='openAssignModal(${JSON.stringify(b)})'>Assign Vehicle &amp; Driver</button>`
                                     : ''}
-                                ${nextStatuses.map(ns => `
+                                ${isManager ? nextStatuses.map(ns => `
                                     <button type="button" class="dropdown-item ${['REJECTED', 'CANCELLED'].includes(ns) ? 'danger' : 'success'}"
                                         onclick="updateBookingStatus(${Number(b.id)}, '${ns}')">${escapeHtml(ns)}</button>
-                                `).join('')}
-                                ${canOverride
+                                `).join('') : ''}
+                                ${isManager && canOverride
                                     ? `<button type="button" class="dropdown-item" onclick='openOverrideModal(${JSON.stringify(b)})'>Request Override</button>`
                                     : ''}
                             </div>
@@ -385,7 +386,18 @@ async function viewHistory(id) {
 (async () => {
     const user = await requireAuth(['ADMIN', 'MANAGER']);
     if (!user) return;
-    renderLayout(user, { activeNav: 'bookings', pageTitle: 'Booking Management' });
+    isManager = user.role === 'MANAGER';
+    renderLayout(user, { activeNav: 'bookings', pageTitle: isManager ? 'Booking Management' : 'Bookings (Monitoring)' });
+
+    if (isManager) {
+        document.getElementById('headerActions').innerHTML =
+            `<a href="${APP_CONFIG.BASE_PATH}/admin/overrides.html" class="btn btn-secondary btn-sm">My Override Requests</a>`;
+    } else {
+        document.getElementById('pageHeading').textContent = 'Bookings (Read-Only Monitoring)';
+        document.getElementById('pageSub').textContent = 'Inspect booking statuses, GPS trip events, and audit trails. Operational changes are handled by Managers.';
+        document.getElementById('headerActions').innerHTML =
+            `<a href="${APP_CONFIG.BASE_PATH}/admin/overrides.html" class="btn btn-primary btn-sm">Review Override Requests</a>`;
+    }
 
     document.getElementById('assignForm').addEventListener('submit', async (e) => {
         e.preventDefault();
