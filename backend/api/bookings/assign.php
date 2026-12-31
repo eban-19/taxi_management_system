@@ -56,7 +56,7 @@ try {
     $db->beginTransaction();
 
     $bookingStmt = $db->prepare(
-        'SELECT id, passenger_count, pickup_datetime, booking_status
+        'SELECT id, taxi_service_id, passenger_count, pickup_datetime, booking_status
          FROM bookings
          WHERE id = :id
          FOR UPDATE'
@@ -83,7 +83,8 @@ try {
     }
 
     $vehicleStmt = $db->prepare(
-        'SELECT v.id, v.plate_number, v.availability_status, vt.passenger_capacity
+        'SELECT v.id, v.vehicle_type_id, v.plate_number, v.availability_status,
+                vt.type_name, vt.passenger_capacity
          FROM vehicles v
          INNER JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
          WHERE v.id = :id
@@ -101,13 +102,33 @@ try {
         ], 404);
     }
 
-    if (in_array($vehicle['availability_status'], ['MAINTENANCE', 'INACTIVE'], true)) {
+    if ($vehicle['availability_status'] !== 'AVAILABLE') {
         $db->rollBack();
 
         ApiResponse::send([
             'success' => false,
-            'message' => 'Selected vehicle is in MAINTENANCE or INACTIVE status.'
+            'message' => "Selected vehicle must be AVAILABLE (currently {$vehicle['availability_status']})."
         ], 409);
+    }
+
+    // Validate service-to-vehicle-type eligibility
+    $eligStmt = $db->prepare(
+        'SELECT 1 FROM service_vehicle_types
+         WHERE service_id = :service_id AND vehicle_type_id = :vehicle_type_id
+         LIMIT 1'
+    );
+    $eligStmt->execute([
+        'service_id' => (int) $booking['taxi_service_id'],
+        'vehicle_type_id' => (int) $vehicle['vehicle_type_id'],
+    ]);
+
+    if (!$eligStmt->fetchColumn()) {
+        $db->rollBack();
+
+        ApiResponse::send([
+            'success' => false,
+            'message' => "Vehicle type '{$vehicle['type_name']}' is not eligible for this taxi service."
+        ], 422);
     }
 
     if ((int) $booking['passenger_count'] > (int) $vehicle['passenger_capacity']) {
@@ -117,6 +138,24 @@ try {
             'success' => false,
             'message' => "Passenger count ({$booking['passenger_count']}) exceeds vehicle capacity ({$vehicle['passenger_capacity']})."
         ], 422);
+    }
+
+    // If the vehicle has an assigned driver record, ensure that driver is not inactive/unapproved
+    $vehDriverStmt = $db->prepare(
+        'SELECT id, availability_status, verification_status
+         FROM drivers
+         WHERE vehicle_id = :vehicle_id
+         LIMIT 1'
+    );
+    $vehDriverStmt->execute(['vehicle_id' => $vehicleId]);
+    $vehDriver = $vehDriverStmt->fetch();
+    if ($vehDriver && ($vehDriver['availability_status'] === 'INACTIVE' || $vehDriver['verification_status'] !== 'APPROVED')) {
+        $db->rollBack();
+
+        ApiResponse::send([
+            'success' => false,
+            'message' => 'Selected vehicle is linked to an inactive or unapproved driver.'
+        ], 409);
     }
 
     $driverStmt = $db->prepare(

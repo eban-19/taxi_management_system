@@ -12,7 +12,7 @@
         <div class="page-header">
             <div>
                 <h1>Taxi Services</h1>
-                <p class="page-subtitle">Create, update, and activate or deactivate taxi service offerings.</p>
+                <p class="page-subtitle">Configure taxi service pricing and eligible vehicle types.</p>
             </div>
         </div>
 
@@ -26,6 +26,10 @@
                 <div class="form-group"><label for="base_fare">Base Fare ($)</label><input type="number" id="base_fare" step="0.01" min="0" required></div>
                 <div class="form-group"><label for="price_per_km">Price Per km ($)</label><input type="number" id="price_per_km" step="0.01" min="0" required></div>
                 <div class="form-group"><label for="description">Description</label><input type="text" id="description" maxlength="2000"></div>
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label>Eligible Vehicle Types (select at least one)</label>
+                    <div id="vehicleTypesCheckboxes" class="actions-cell" style="gap: 0.9rem; padding: 0.5rem 0;"></div>
+                </div>
                 <div class="actions-cell">
                     <button type="submit" class="btn btn-primary" id="saveBtn">Create Service</button>
                     <button type="button" class="btn btn-secondary" id="cancelEditBtn" style="display: none;" onclick="resetServiceForm()">Cancel Edit</button>
@@ -47,7 +51,7 @@
             <div class="table-wrap">
                 <table>
                     <thead>
-                        <tr><th>ID</th><th>Service Name</th><th>Provider</th><th>Base Fare</th><th>Per km</th><th>Status</th><th>Actions</th></tr>
+                        <tr><th>ID</th><th>Service Name</th><th>Provider</th><th>Base / Per km</th><th>Eligible Vehicle Types</th><th>Status</th><th>Actions</th></tr>
                     </thead>
                     <tbody id="servicesBody"></tbody>
                 </table>
@@ -64,9 +68,34 @@
 let currentUserId = 0;
 let currentUserRole = '';
 
+async function loadVehicleTypeCheckboxes() {
+    const res = await apiFetch('/vehicle-types/index.php?limit=100');
+    const types = res.data.vehicle_types || [];
+    const box = document.getElementById('vehicleTypesCheckboxes');
+    box.innerHTML = types.map(t => `
+        <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 500; cursor: pointer;">
+            <input type="checkbox" name="vehicle_type_ids" value="${Number(t.id)}" style="width: auto;">
+            <span>${escapeHtml(t.type_name)} (${escapeHtml(t.passenger_capacity)} pax)</span>
+        </label>
+    `).join('');
+}
+
+function getSelectedVehicleTypeIds() {
+    return Array.from(document.querySelectorAll('input[name="vehicle_type_ids"]:checked'))
+        .map(cb => Number(cb.value));
+}
+
+function setSelectedVehicleTypeIds(ids) {
+    const idSet = new Set(ids.map(Number));
+    document.querySelectorAll('input[name="vehicle_type_ids"]').forEach(cb => {
+        cb.checked = idSet.has(Number(cb.value));
+    });
+}
+
 function resetServiceForm() {
     document.getElementById('service_id').value = '';
     document.getElementById('serviceForm').reset();
+    setSelectedVehicleTypeIds([]);
     document.getElementById('formTitle').textContent = 'Add Taxi Service';
     document.getElementById('saveBtn').textContent = 'Create Service';
     document.getElementById('cancelEditBtn').style.display = 'none';
@@ -78,6 +107,7 @@ function editService(s) {
     document.getElementById('base_fare').value = s.base_fare;
     document.getElementById('price_per_km').value = s.price_per_km;
     document.getElementById('description').value = s.description || '';
+    setSelectedVehicleTypeIds((s.eligible_vehicle_types || []).map(vt => vt.id));
     document.getElementById('formTitle').textContent = `Edit Taxi Service #${s.id}`;
     document.getElementById('saveBtn').textContent = 'Update Service';
     document.getElementById('cancelEditBtn').style.display = 'inline-flex';
@@ -98,13 +128,17 @@ async function loadServices(page = 1) {
         document.getElementById('servicesBody').innerHTML = services.length ? services.map(s => {
             const canModify = currentUserRole === 'ADMIN' || Number(s.provider_id) === currentUserId;
             const nextStatus = s.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+            const typesHtml = (s.eligible_vehicle_types || []).length
+                ? s.eligible_vehicle_types.map(vt => `<span class="badge badge-info" style="margin: 2px;">${escapeHtml(vt.type_name)}</span>`).join('')
+                : '<span class="badge badge-danger">None Configured</span>';
+
             return `
                 <tr>
                     <td>${escapeHtml(s.id)}</td>
                     <td><strong>${escapeHtml(s.service_name)}</strong><br><span class="page-subtitle">${escapeHtml(s.description || '')}</span></td>
                     <td>${escapeHtml(s.provider_name)}</td>
-                    <td>$${Number(s.base_fare).toFixed(2)}</td>
-                    <td>$${Number(s.price_per_km).toFixed(2)}</td>
+                    <td>$${Number(s.base_fare).toFixed(2)} + $${Number(s.price_per_km).toFixed(2)}/km</td>
+                    <td>${typesHtml}</td>
                     <td>${statusBadge(s.status)}</td>
                     <td class="actions-cell">
                         ${canModify ? `
@@ -150,15 +184,25 @@ async function toggleServiceStatus(id, status) {
     currentUserRole = user.role;
     renderLayout(user, { activeNav: 'services', pageTitle: 'Taxi Services' });
 
+    await loadVehicleTypeCheckboxes();
+
     document.getElementById('serviceForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         clearAlert('servicesAlert');
         const id = document.getElementById('service_id').value;
+        const vehicleTypeIds = getSelectedVehicleTypeIds();
+
+        if (!vehicleTypeIds.length) {
+            showAlert('servicesAlert', 'Please select at least one eligible vehicle type.', 'error');
+            return;
+        }
+
         const payload = {
             service_name: document.getElementById('service_name').value.trim(),
             base_fare: Number(document.getElementById('base_fare').value),
             price_per_km: Number(document.getElementById('price_per_km').value),
-            description: document.getElementById('description').value.trim()
+            description: document.getElementById('description').value.trim(),
+            vehicle_type_ids: vehicleTypeIds
         };
 
         try {

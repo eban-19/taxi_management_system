@@ -16,13 +16,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 $user = Auth::requireRole(['ADMIN', 'MANAGER', 'CUSTOMER']);
 $db = Database::getConnection();
 
-// Pagination
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $limit = (int) ($_GET['limit'] ?? 10);
 $limit = max(1, min($limit, 100));
 $offset = ($page - 1) * $limit;
 
-// Search and filters
 $search = trim($_GET['search'] ?? '');
 $status = strtoupper(trim($_GET['status'] ?? ''));
 $providerIdParam = $_GET['provider_id'] ?? null;
@@ -62,13 +60,13 @@ if ($status !== '') {
     $params['status'] = $status;
 }
 
-// Role-based visibility rules
 if ($user['role'] === 'CUSTOMER') {
     if ($status === '') {
         $conditions[] = "ts.status = 'ACTIVE'";
     }
+    // Customers should only see services that have at least one eligible vehicle type configured.
+    $conditions[] = 'EXISTS (SELECT 1 FROM service_vehicle_types svt WHERE svt.service_id = ts.id)';
 } elseif ($user['role'] === 'MANAGER') {
-    // Managers see their own services (any status) and other providers' active services.
     $conditions[] = "(ts.status = 'ACTIVE' OR ts.provider_id = :current_manager_id)";
     $params['current_manager_id'] = (int) $user['id'];
 }
@@ -86,9 +84,7 @@ if ($providerIdParam !== null && $providerIdParam !== '') {
     $params['provider_id'] = $providerId;
 }
 
-$where = $conditions
-    ? 'WHERE ' . implode(' AND ', $conditions)
-    : '';
+$where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
 
 try {
     $countStmt = $db->prepare(
@@ -122,6 +118,33 @@ try {
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
     $services = $stmt->fetchAll();
+
+    if ($services) {
+        $serviceIds = array_map(static fn(array $s): int => (int) $s['id'], $services);
+        $placeholders = implode(',', array_fill(0, count($serviceIds), '?'));
+        $vtStmt = $db->prepare(
+            "SELECT svt.service_id, vt.id, vt.type_name, vt.passenger_capacity
+             FROM service_vehicle_types svt
+             INNER JOIN vehicle_types vt ON svt.vehicle_type_id = vt.id
+             WHERE svt.service_id IN ($placeholders)
+             ORDER BY vt.passenger_capacity ASC, vt.id ASC"
+        );
+        $vtStmt->execute($serviceIds);
+        $vtByService = [];
+        foreach ($vtStmt->fetchAll() as $row) {
+            $sid = (int) $row['service_id'];
+            $vtByService[$sid][] = [
+                'id' => (int) $row['id'],
+                'type_name' => $row['type_name'],
+                'passenger_capacity' => (int) $row['passenger_capacity'],
+            ];
+        }
+        foreach ($services as &$service) {
+            $sid = (int) $service['id'];
+            $service['eligible_vehicle_types'] = $vtByService[$sid] ?? [];
+        }
+        unset($service);
+    }
 
     ApiResponse::send([
         'success' => true,

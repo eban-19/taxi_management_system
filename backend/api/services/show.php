@@ -73,6 +73,16 @@ try {
         ], 403);
     }
 
+    $vtStmt = $db->prepare(
+        'SELECT vt.id, vt.type_name, vt.passenger_capacity
+         FROM service_vehicle_types svt
+         INNER JOIN vehicle_types vt ON svt.vehicle_type_id = vt.id
+         WHERE svt.service_id = :service_id
+         ORDER BY vt.passenger_capacity ASC, vt.id ASC'
+    );
+    $vtStmt->execute(['service_id' => $serviceId]);
+    $service['eligible_vehicle_types'] = $vtStmt->fetchAll();
+
     ApiResponse::send([
         'success' => true,
         'message' => 'Taxi service retrieved successfully.',

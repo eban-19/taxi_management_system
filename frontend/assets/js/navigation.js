@@ -37,6 +37,7 @@ function renderLayout(user, options = {}) {
                 <a href="${bp}/admin/statistics.html" class="sidebar-link ${activeNav === 'statistics' ? 'active' : ''}">Visitor Statistics</a>
                 <div class="sidebar-section">Operations</div>
                 <a href="${bp}/admin/bookings.html" class="sidebar-link ${activeNav === 'bookings' ? 'active' : ''}">Bookings</a>
+                <a href="${bp}/admin/overrides.html" class="sidebar-link ${activeNav === 'overrides' ? 'active' : ''}">Override Requests</a>
                 <a href="${bp}/admin/services.html" class="sidebar-link ${activeNav === 'services' ? 'active' : ''}">Taxi Services</a>
                 <a href="${bp}/admin/vehicles.html" class="sidebar-link ${activeNav === 'vehicles' ? 'active' : ''}">Vehicles &amp; Types</a>
                 <a href="${bp}/admin/drivers.html" class="sidebar-link ${activeNav === 'drivers' ? 'active' : ''}">Drivers</a>

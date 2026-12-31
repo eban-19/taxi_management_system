@@ -42,20 +42,30 @@ if (!is_array($input)) {
 }
 
 $newStatus = strtoupper(trim((string) ($input['status'] ?? '')));
-$allowedStatuses = ['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'REJECTED'];
+$reason = isset($input['reason']) && is_string($input['reason']) ? trim($input['reason']) : null;
+
+// Managers and Admins can confirm, reject, or cancel bookings through normal transitions.
+// IN_PROGRESS and COMPLETED are controlled exclusively by Driver OTP verification (or Admin-approved override).
+$allowedStatuses = ['CONFIRMED', 'REJECTED', 'CANCELLED'];
 
 if (!in_array($newStatus, $allowedStatuses, true)) {
+    if (in_array($newStatus, ['IN_PROGRESS', 'COMPLETED'], true)) {
+        ApiResponse::send([
+            'success' => false,
+            'message' => "Managers cannot directly mark a booking as $newStatus. Drivers must verify OTPs, or use the controlled override request workflow."
+        ], 403);
+    }
+
     ApiResponse::send([
         'success' => false,
         'message' => 'Invalid booking status.'
     ], 422);
 }
 
-// Allowed state transitions
 $validTransitions = [
     'PENDING' => ['CONFIRMED', 'REJECTED', 'CANCELLED'],
-    'CONFIRMED' => ['IN_PROGRESS', 'CANCELLED', 'REJECTED'],
-    'IN_PROGRESS' => ['COMPLETED', 'CANCELLED'],
+    'CONFIRMED' => ['CANCELLED', 'REJECTED'],
+    'IN_PROGRESS' => ['CANCELLED'],
     'COMPLETED' => [],
     'CANCELLED' => [],
     'REJECTED' => [],
@@ -66,7 +76,7 @@ try {
     $db->beginTransaction();
 
     $bookingStmt = $db->prepare(
-        'SELECT id, vehicle_id, driver_id, passenger_count, pickup_datetime, booking_status
+        'SELECT id, taxi_service_id, vehicle_id, driver_id, passenger_count, pickup_datetime, booking_status
          FROM bookings
          WHERE id = :id
          FOR UPDATE'
@@ -94,15 +104,50 @@ try {
         ], 409);
     }
 
-    // Confirming or starting a trip requires an assigned vehicle and driver without conflicts.
-    if (in_array($newStatus, ['CONFIRMED', 'IN_PROGRESS'], true)) {
+    if ($newStatus === 'CONFIRMED') {
         if ($booking['vehicle_id'] === null || $booking['driver_id'] === null) {
             $db->rollBack();
 
             ApiResponse::send([
                 'success' => false,
-                'message' => "A vehicle and driver must be assigned before moving a booking to $newStatus."
+                'message' => 'A vehicle and driver must be assigned before confirming a booking.'
             ], 409);
+        }
+
+        // Re-validate vehicle eligibility and availability at confirmation time
+        $vehStmt = $db->prepare(
+            'SELECT v.vehicle_type_id, v.availability_status, vt.type_name
+             FROM vehicles v
+             INNER JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
+             WHERE v.id = :id'
+        );
+        $vehStmt->execute(['id' => $booking['vehicle_id']]);
+        $veh = $vehStmt->fetch();
+
+        if (!$veh || $veh['availability_status'] !== 'AVAILABLE') {
+            $db->rollBack();
+
+            ApiResponse::send([
+                'success' => false,
+                'message' => 'Assigned vehicle is no longer AVAILABLE.'
+            ], 409);
+        }
+
+        $eligStmt = $db->prepare(
+            'SELECT 1 FROM service_vehicle_types
+             WHERE service_id = :service_id AND vehicle_type_id = :vehicle_type_id LIMIT 1'
+        );
+        $eligStmt->execute([
+            'service_id' => $booking['taxi_service_id'],
+            'vehicle_type_id' => $veh['vehicle_type_id'],
+        ]);
+        if (!$eligStmt->fetchColumn()) {
+            $db->rollBack();
+
+            ApiResponse::send([
+                'success' => false,
+                'message' => "Assigned vehicle type '{$veh['type_name']}' is not eligible for this service."
+            ], 422);
         }
 
         $vehConflict = $db->prepare(
@@ -150,22 +195,9 @@ try {
                 'message' => "Driver conflict with active booking {$c['booking_reference']}."
             ], 409);
         }
-
-        if ($newStatus === 'IN_PROGRESS') {
-            $db->prepare(
-                "UPDATE vehicles SET availability_status = 'ASSIGNED'
-                 WHERE id = :id AND availability_status = 'AVAILABLE'"
-            )->execute(['id' => $booking['vehicle_id']]);
-
-            $db->prepare(
-                "UPDATE drivers SET availability_status = 'BUSY'
-                 WHERE id = :id AND availability_status = 'AVAILABLE'"
-            )->execute(['id' => $booking['driver_id']]);
-        }
     }
 
-    // Release vehicle and driver when a booking finishes or is cancelled/rejected.
-    if (in_array($newStatus, ['COMPLETED', 'CANCELLED', 'REJECTED'], true)) {
+    if (in_array($newStatus, ['CANCELLED', 'REJECTED'], true)) {
         if ($booking['vehicle_id'] !== null) {
             $otherVeh = $db->prepare(
                 "SELECT COUNT(*) FROM bookings
@@ -206,14 +238,18 @@ try {
     ]);
 
     $historyStmt = $db->prepare(
-        'INSERT INTO booking_status_history (booking_id, previous_status, new_status, changed_by)
-         VALUES (:booking_id, :previous_status, :new_status, :changed_by)'
+        "INSERT INTO booking_status_history
+            (booking_id, previous_status, new_status, changed_by, changed_role, action_type, reason)
+         VALUES
+            (:booking_id, :previous_status, :new_status, :changed_by, :changed_role, 'NORMAL', :reason)"
     );
     $historyStmt->execute([
         'booking_id' => $bookingId,
         'previous_status' => $currentStatus,
         'new_status' => $newStatus,
         'changed_by' => (int) $user['id'],
+        'changed_role' => $user['role'],
+        'reason' => $reason !== '' ? $reason : null,
     ]);
 
     $db->commit();

@@ -12,7 +12,7 @@
         <div class="page-header">
             <div>
                 <h1>Assigned Bookings</h1>
-                <p class="page-subtitle">Manage trips assigned to you and update trip progress.</p>
+                <p class="page-subtitle">Navigate to pickup/destination, send OTPs, and verify trip stages.</p>
             </div>
         </div>
 
@@ -35,14 +35,12 @@
                     <thead>
                         <tr>
                             <th>Reference</th>
-                            <th>Service</th>
                             <th>Customer</th>
-                            <th>Route</th>
+                            <th>Route &amp; Navigation</th>
                             <th>Pickup Time</th>
-                            <th>Passengers</th>
-                            <th>Vehicle</th>
-                            <th>Status</th>
-                            <th>Action</th>
+                            <th>Pax</th>
+                            <th>Status &amp; Timestamps</th>
+                            <th>Trip Actions</th>
                         </tr>
                     </thead>
                     <tbody id="bookingsBody"></tbody>
@@ -57,6 +55,27 @@
 <script src="/taxi_management_system/assets/js/auth.js"></script>
 <script src="/taxi_management_system/assets/js/navigation.js"></script>
 <script>
+function getOptionalDriverGps() {
+    return new Promise((resolve) => {
+        if (!navigator.geolocation) { resolve({}); return; }
+        navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({
+                latitude: Number(pos.coords.latitude.toFixed(7)),
+                longitude: Number(pos.coords.longitude.toFixed(7))
+            }),
+            () => resolve({}),
+            { timeout: 5000 }
+        );
+    });
+}
+
+function buildNavUrl(lat, lng, fallbackAddress) {
+    if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+        return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(lat + ',' + lng)}`;
+    }
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(fallbackAddress)}`;
+}
+
 async function loadBookings(page = 1) {
     clearAlert('driverBookingsAlert');
     const params = new URLSearchParams({ page: String(page), limit: '10' });
@@ -68,27 +87,51 @@ async function loadBookings(page = 1) {
         const { bookings, pagination } = res.data;
 
         document.getElementById('bookingsBody').innerHTML = bookings.length ? bookings.map(b => {
-            let actionHtml = '<span class="page-subtitle">No action</span>';
+            const pickupNav = buildNavUrl(b.pickup_latitude, b.pickup_longitude, b.pickup_location);
+            const destNav = buildNavUrl(b.destination_latitude, b.destination_longitude, b.destination);
+
+            let actionHtml = '<span class="page-subtitle">Completed / Closed</span>';
             if (b.booking_status === 'CONFIRMED') {
-                actionHtml = `<button type="button" class="btn btn-primary btn-sm" onclick="updateStatus(${Number(b.id)}, 'IN_PROGRESS')">Start Trip</button>`;
+                actionHtml = `
+                    <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="arrivePickup(${Number(b.id)})">Arrived at Pickup</button>
+                        <div style="display: flex; gap: 0.35rem;">
+                            <input type="text" id="otp_p_${Number(b.id)}" maxlength="6" placeholder="Pickup OTP" style="width: 110px; padding: 0.3rem 0.5rem;">
+                            <button type="button" class="btn btn-success btn-sm" onclick="verifyPickup(${Number(b.id)})">Start</button>
+                        </div>
+                    </div>
+                `;
             } else if (b.booking_status === 'IN_PROGRESS') {
-                actionHtml = `<button type="button" class="btn btn-success btn-sm" onclick="updateStatus(${Number(b.id)}, 'COMPLETED')">Complete Trip</button>`;
+                actionHtml = `
+                    <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="arriveDestination(${Number(b.id)})">Arrived at Dest</button>
+                        <div style="display: flex; gap: 0.35rem;">
+                            <input type="text" id="otp_c_${Number(b.id)}" maxlength="6" placeholder="Complete OTP" style="width: 110px; padding: 0.3rem 0.5rem;">
+                            <button type="button" class="btn btn-success btn-sm" onclick="verifyCompletion(${Number(b.id)})">Complete</button>
+                        </div>
+                    </div>
+                `;
             }
 
             return `
                 <tr>
-                    <td><strong>${escapeHtml(b.booking_reference)}</strong></td>
-                    <td>${escapeHtml(b.service_name)}</td>
+                    <td><strong>${escapeHtml(b.booking_reference)}</strong><br><span class="page-subtitle">${escapeHtml(b.service_name)}</span></td>
                     <td>${escapeHtml(b.customer_name)}<br><span class="page-subtitle">${escapeHtml(b.customer_phone || '')}</span></td>
-                    <td>${escapeHtml(b.pickup_location)} &rarr; ${escapeHtml(b.destination)}</td>
+                    <td>
+                        ${escapeHtml(b.pickup_location)} <a href="${pickupNav}" target="_blank" rel="noopener">[Nav]</a><br>
+                        &rarr; ${escapeHtml(b.destination)} <a href="${destNav}" target="_blank" rel="noopener">[Nav]</a>
+                    </td>
                     <td>${escapeHtml(b.pickup_datetime)}</td>
                     <td>${escapeHtml(b.passenger_count)}</td>
-                    <td>${escapeHtml(b.plate_number || '-')}</td>
-                    <td>${statusBadge(b.booking_status)}</td>
+                    <td>
+                        ${statusBadge(b.booking_status)}
+                        ${b.started_at ? `<br><span class="page-subtitle">Started: ${escapeHtml(b.started_at)}</span>` : ''}
+                        ${b.completed_at ? `<br><span class="page-subtitle">Ended: ${escapeHtml(b.completed_at)}</span>` : ''}
+                    </td>
                     <td>${actionHtml}</td>
                 </tr>
             `;
-        }).join('') : '<tr><td colspan="9">No assigned bookings found.</td></tr>';
+        }).join('') : '<tr><td colspan="7">No assigned bookings found.</td></tr>';
 
         const totalPages = Math.max(1, pagination.total_pages || 1);
         document.getElementById('paginationBar').innerHTML = `
@@ -103,14 +146,48 @@ async function loadBookings(page = 1) {
     }
 }
 
-async function updateStatus(id, status) {
+async function arrivePickup(id) {
     clearAlert('driverBookingsAlert');
+    const gps = await getOptionalDriverGps();
     try {
-        await apiFetch(`/driver/booking-status.php?id=${id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status })
-        });
-        showAlert('driverBookingsAlert', `Trip status updated to ${status}.`, 'success');
+        const res = await apiFetch(`/driver/arrive-pickup.php?id=${id}`, { method: 'POST', body: JSON.stringify(gps) });
+        showAlert('driverBookingsAlert', res.message, 'success');
+    } catch (err) {
+        showAlert('driverBookingsAlert', err.message, 'error');
+    }
+}
+
+async function verifyPickup(id) {
+    clearAlert('driverBookingsAlert');
+    const otp = document.getElementById(`otp_p_${id}`).value.trim();
+    const gps = await getOptionalDriverGps();
+    try {
+        const res = await apiFetch(`/driver/verify-pickup.php?id=${id}`, { method: 'POST', body: JSON.stringify({ otp, ...gps }) });
+        showAlert('driverBookingsAlert', res.message, 'success');
+        loadBookings(1);
+    } catch (err) {
+        showAlert('driverBookingsAlert', err.message, 'error');
+    }
+}
+
+async function arriveDestination(id) {
+    clearAlert('driverBookingsAlert');
+    const gps = await getOptionalDriverGps();
+    try {
+        const res = await apiFetch(`/driver/arrive-destination.php?id=${id}`, { method: 'POST', body: JSON.stringify(gps) });
+        showAlert('driverBookingsAlert', res.message, 'success');
+    } catch (err) {
+        showAlert('driverBookingsAlert', err.message, 'error');
+    }
+}
+
+async function verifyCompletion(id) {
+    clearAlert('driverBookingsAlert');
+    const otp = document.getElementById(`otp_c_${id}`).value.trim();
+    const gps = await getOptionalDriverGps();
+    try {
+        const res = await apiFetch(`/driver/verify-completion.php?id=${id}`, { method: 'POST', body: JSON.stringify({ otp, ...gps }) });
+        showAlert('driverBookingsAlert', res.message, 'success');
         loadBookings(1);
     } catch (err) {
         showAlert('driverBookingsAlert', err.message, 'error');

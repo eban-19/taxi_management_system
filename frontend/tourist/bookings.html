@@ -12,7 +12,7 @@
         <div class="page-header">
             <div>
                 <h1>My Taxi Bookings</h1>
-                <p class="page-subtitle">Track your bookings, view status history, or cancel eligible bookings.</p>
+                <p class="page-subtitle">Track your bookings, reveal verification OTP codes for your driver, or cancel eligible bookings.</p>
             </div>
             <a href="/taxi_management_system/tourist/booking.html" class="btn btn-primary">New Booking</a>
         </div>
@@ -80,9 +80,8 @@ async function loadBookings(page = 1) {
     try {
         const res = await apiFetch(`/bookings/index.php?${params.toString()}`);
         const { bookings, pagination } = res.data;
-        const tbody = document.getElementById('bookingsBody');
 
-        tbody.innerHTML = bookings.length ? bookings.map(b => `
+        document.getElementById('bookingsBody').innerHTML = bookings.length ? bookings.map(b => `
             <tr>
                 <td><strong>${escapeHtml(b.booking_reference)}</strong></td>
                 <td>${escapeHtml(b.service_name)}</td>
@@ -92,7 +91,7 @@ async function loadBookings(page = 1) {
                 <td>$${Number(b.estimated_fare).toFixed(2)}</td>
                 <td>${statusBadge(b.booking_status)}</td>
                 <td class="actions-cell">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="viewBooking(${Number(b.id)})">Details</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="viewBooking(${Number(b.id)})">Details &amp; OTP</button>
                     ${['PENDING', 'CONFIRMED'].includes(b.booking_status)
                         ? `<button type="button" class="btn btn-danger btn-sm" onclick="cancelBooking(${Number(b.id)})">Cancel</button>`
                         : ''}
@@ -116,16 +115,34 @@ async function loadBookings(page = 1) {
 async function viewBooking(id) {
     try {
         const res = await apiFetch(`/bookings/show.php?id=${id}`);
-        const { booking, status_history } = res.data;
+        const { booking, status_history, active_otps } = res.data;
+
+        let otpHtml = '';
+        if (active_otps && (active_otps.PICKUP || active_otps.COMPLETION)) {
+            otpHtml = `
+                <div class="card" style="background: #eff6ff; border-color: #bfdbfe; margin-bottom: 1rem;">
+                    <h3>Verification OTP (Development In-App Delivery)</h3>
+                    <p class="page-subtitle" style="margin-bottom: 0.5rem;">Share this 6-digit code with your driver only when they arrive.</p>
+                    ${active_otps.PICKUP ? `<p><strong>Pickup OTP:</strong> <span style="font-size: 1.35rem; font-weight: 700; letter-spacing: 0.15em;">${escapeHtml(active_otps.PICKUP.code)}</span> <span class="page-subtitle">(expires ${escapeHtml(active_otps.PICKUP.expires_at)})</span></p>` : ''}
+                    ${active_otps.COMPLETION ? `<p><strong>Completion OTP:</strong> <span style="font-size: 1.35rem; font-weight: 700; letter-spacing: 0.15em;">${escapeHtml(active_otps.COMPLETION.code)}</span> <span class="page-subtitle">(expires ${escapeHtml(active_otps.COMPLETION.expires_at)})</span></p>` : ''}
+                </div>
+            `;
+        }
 
         document.getElementById('detailsTitle').textContent = `Booking ${booking.booking_reference}`;
         document.getElementById('detailsContent').innerHTML = `
-            <p style="margin-bottom: 0.75rem;">
+            ${otpHtml}
+            <p style="margin-bottom: 0.75rem; line-height: 1.7;">
                 <strong>Service:</strong> ${escapeHtml(booking.service_name)} |
                 <strong>Status:</strong> ${statusBadge(booking.booking_status)} |
-                <strong>Fare:</strong> $${Number(booking.estimated_fare).toFixed(2)}<br>
+                <strong>Est. Fare:</strong> $${Number(booking.estimated_fare).toFixed(2)}
+                ${booking.estimated_distance_km ? `(${escapeHtml(booking.estimated_distance_km)} km)` : ''}<br>
                 <strong>Vehicle:</strong> ${escapeHtml(booking.plate_number ? `${booking.plate_number} (${booking.vehicle_type || ''})` : 'Not assigned yet')} |
-                <strong>Driver:</strong> ${escapeHtml(booking.driver_name || 'Not assigned yet')}
+                <strong>Driver:</strong> ${escapeHtml(booking.driver_name ? `${booking.driver_name} (${booking.driver_phone || ''})` : 'Not assigned yet')}<br>
+                <strong>Pickup:</strong> ${escapeHtml(booking.pickup_location)}
+                ${booking.pickup_latitude ? `(${escapeHtml(booking.pickup_latitude)}, ${escapeHtml(booking.pickup_longitude)})` : ''}<br>
+                <strong>Destination:</strong> ${escapeHtml(booking.destination)}
+                ${booking.destination_latitude ? `(${escapeHtml(booking.destination_latitude)}, ${escapeHtml(booking.destination_longitude)})` : ''}
             </p>
             <h3>Status History</h3>
             <div class="table-wrap">

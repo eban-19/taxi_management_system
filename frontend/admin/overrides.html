@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Booking Override Requests - Admin</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+</head>
+<body>
+<div id="appRoot">
+    <div id="pageContent">
+        <div class="page-header">
+            <div>
+                <h1>Booking Override Requests</h1>
+                <p class="page-subtitle">Controlled exception handling when normal OTP trip completion is unavailable.</p>
+            </div>
+        </div>
+
+        <div id="overrideAlert" class="alert"></div>
+
+        <div class="card">
+            <div class="toolbar">
+                <select id="statusFilter">
+                    <option value="PENDING">PENDING</option>
+                    <option value="APPROVED">APPROVED</option>
+                    <option value="REJECTED">REJECTED</option>
+                    <option value="ALL">ALL</option>
+                </select>
+                <button type="button" class="btn btn-primary" onclick="loadOverrides()">Filter</button>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Booking</th>
+                            <th>Requested By</th>
+                            <th>Target</th>
+                            <th>Reason &amp; Explanation</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="overridesBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="/taxi_management_system/assets/js/config.js"></script>
+<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/auth.js"></script>
+<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script>
+let currentUser = null;
+
+async function loadOverrides() {
+    clearAlert('overrideAlert');
+    const status = document.getElementById('statusFilter').value;
+    try {
+        const res = await apiFetch(`/admin/overrides/index.php?status=${encodeURIComponent(status)}`);
+        const items = res.data.override_requests || [];
+
+        document.getElementById('overridesBody').innerHTML = items.length ? items.map(r => {
+            const canReview = currentUser.role === 'ADMIN'
+                && r.status === 'PENDING'
+                && Number(r.requested_by) !== Number(currentUser.id);
+
+            return `
+                <tr>
+                    <td>${escapeHtml(r.id)}</td>
+                    <td><strong>${escapeHtml(r.booking_reference)}</strong><br><span class="page-subtitle">Current: ${escapeHtml(r.current_booking_status)}</span></td>
+                    <td>${escapeHtml(r.requested_by_name)}<br><span class="page-subtitle">${escapeHtml(r.requested_role)}</span></td>
+                    <td>${statusBadge(r.target_status)}</td>
+                    <td>
+                        <strong>${escapeHtml(r.reason)}</strong><br>
+                        <span class="page-subtitle">${escapeHtml(r.explanation)}</span>
+                        ${r.evidence_note ? `<br><span class="page-subtitle"><em>Evidence: ${escapeHtml(r.evidence_note)}</em></span>` : ''}
+                    </td>
+                    <td>${statusBadge(r.status)}${r.reviewed_by_name ? `<br><span class="page-subtitle">By ${escapeHtml(r.reviewed_by_name)}</span>` : ''}</td>
+                    <td class="actions-cell">
+                        ${canReview ? `
+                            <button type="button" class="btn btn-success btn-sm" onclick="reviewOverride(${Number(r.id)}, 'APPROVED')">Approve</button>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="reviewOverride(${Number(r.id)}, 'REJECTED')">Reject</button>
+                        ` : '<span class="page-subtitle">-</span>'}
+                    </td>
+                </tr>
+            `;
+        }).join('') : '<tr><td colspan="7">No override requests found.</td></tr>';
+    } catch (err) {
+        showAlert('overrideAlert', err.message, 'error');
+    }
+}
+
+async function reviewOverride(id, decision) {
+    const note = prompt(`Optional review note for ${decision}:`, '') ?? '';
+    clearAlert('overrideAlert');
+    try {
+        await apiFetch(`/admin/overrides/review.php?id=${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ decision, review_note: note })
+        });
+        showAlert('overrideAlert', `Override request ${decision.toLowerCase()}.`, 'success');
+        loadOverrides();
+    } catch (err) {
+        showAlert('overrideAlert', err.message, 'error');
+    }
+}
+
+(async () => {
+    currentUser = await requireAuth(['ADMIN', 'MANAGER']);
+    if (!currentUser) return;
+    renderLayout(currentUser, { activeNav: 'overrides', pageTitle: 'Booking Override Requests' });
+    loadOverrides();
+})();
+</script>
+</body>
+</html>

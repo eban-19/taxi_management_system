@@ -80,13 +80,16 @@ try {
     $updateStmt->execute(['id' => $bookingId]);
 
     $historyStmt = $db->prepare(
-        "INSERT INTO booking_status_history (booking_id, previous_status, new_status, changed_by)
-         VALUES (:booking_id, :previous_status, 'CANCELLED', :changed_by)"
+        "INSERT INTO booking_status_history
+            (booking_id, previous_status, new_status, changed_by, changed_role, action_type, reason)
+         VALUES
+            (:booking_id, :previous_status, 'CANCELLED', :changed_by, :changed_role, 'NORMAL', 'Cancelled by user')"
     );
     $historyStmt->execute([
         'booking_id' => $bookingId,
         'previous_status' => $previousStatus,
         'changed_by' => (int) $user['id'],
+        'changed_role' => $user['role'],
     ]);
 
     // Release vehicle if no other IN_PROGRESS booking holds it.

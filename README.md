@@ -102,9 +102,10 @@ taxi_management_system/
 
 1. Ensure MySQL 8.0 is running on `127.0.0.1:3306` with database `taxi_management_system`.
 2. Copy `backend/config/database.example.php` to `backend/config/database.php` and configure credentials (already configured locally).
-3. Run the driver verification migration if not yet applied:
+3. Run database migrations (if not yet applied):
    ```powershell
    php backend/database/migrate_driver_verification.php
+   php backend/database/migrate_advanced_features.php
    ```
 4. (Optional) Seed demo accounts for local development/testing via CLI:
    ```powershell
@@ -114,3 +115,20 @@ taxi_management_system/
    ```powershell
    php backend/database/create_admin.php
    ```
+
+---
+
+## Core Business Workflows
+
+- **Service-to-Vehicle-Type Eligibility (`service_vehicle_types`)**: Every taxi service must configure at least one eligible vehicle type. Assigning an ineligible, unavailable, or maintenance vehicle to a booking is rejected on the backend (`422` / `409`).
+- **GPS Coordinates & Fare Estimation**: Customers pin pickup and destination locations on an interactive Leaflet + OpenStreetMap map (`frontend/assets/js/config.js` configures tile URLs; no private API keys required). Coordinates (`-90..90`, `-180..180`) are validated on the backend, straight-line Haversine distance is computed, and `estimated_fare = base_fare + (distance_km * price_per_km)` is calculated and snapshotted on the server.
+- **Booking Status & Role Permissions**:
+  - `PENDING -> CONFIRMED -> IN_PROGRESS -> COMPLETED` (plus `CANCELLED` / `REJECTED`).
+  - Managers/Admins can confirm, reject, or cancel bookings, and assign eligible vehicles + approved drivers. Managers cannot directly mark bookings `IN_PROGRESS` or `COMPLETED`.
+  - Drivers must follow OTP verification:
+    1. `CONFIRMED`: Click **Arrived at Pickup** (`POST /api/driver/arrive-pickup.php?id=...`) → generates a 6-digit `PICKUP` OTP (hashed in `booking_verifications`, expires in 10 min, max 5 attempts, rate-limited).
+    2. Customer views their active OTP in `tourist/bookings.html` (`GET /api/bookings/show.php?id=...`, development in-app delivery) and shares it with the driver.
+    3. Driver submits OTP (`POST /api/driver/verify-pickup.php?id=...`) → transitions booking to `IN_PROGRESS` and logs `TRIP_STARTED`.
+    4. `IN_PROGRESS`: Driver clicks **Arrived at Destination** (`POST /api/driver/arrive-destination.php?id=...`) → issues a separate `COMPLETION` OTP.
+    5. Driver submits completion OTP (`POST /api/driver/verify-completion.php?id=...`) → transitions booking to `COMPLETED`, releases vehicle & driver, and logs `TRIP_COMPLETED`.
+- **Controlled Manager Override**: When OTP verification cannot be completed (e.g., connectivity loss), Managers submit an override request (`POST /api/bookings/override-request.php`) with a mandatory reason and explanation. Only another Admin can approve or reject it (`PATCH /api/admin/overrides/review.php?id=...`), recorded in `booking_status_history` with `action_type = 'OVERRIDE'`.

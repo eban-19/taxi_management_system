@@ -24,11 +24,14 @@ $offset = ($page - 1) * $limit;
 $search = trim($_GET['search'] ?? '');
 $status = strtoupper(trim($_GET['status'] ?? ''));
 $serviceIdParam = $_GET['taxi_service_id'] ?? null;
+$driverIdParam = $_GET['driver_id'] ?? null;
+$customerIdParam = $_GET['customer_id'] ?? null;
+$dateFrom = trim($_GET['date_from'] ?? '');
+$dateTo = trim($_GET['date_to'] ?? '');
 
 $conditions = [];
 $params = [];
 
-// Customers can only view their own bookings.
 if ($user['role'] === 'CUSTOMER') {
     $conditions[] = 'b.customer_id = :current_customer_id';
     $params['current_customer_id'] = (int) $user['id'];
@@ -77,6 +80,42 @@ if ($serviceIdParam !== null && $serviceIdParam !== '') {
     $params['taxi_service_id'] = $serviceId;
 }
 
+if ($user['role'] !== 'CUSTOMER') {
+    if ($driverIdParam !== null && $driverIdParam !== '') {
+        $driverId = filter_var($driverIdParam, FILTER_VALIDATE_INT);
+        if (!$driverId || $driverId < 1) {
+            ApiResponse::send(['success' => false, 'message' => 'Invalid driver_id filter.'], 400);
+        }
+        $conditions[] = 'b.driver_id = :driver_id';
+        $params['driver_id'] = $driverId;
+    }
+
+    if ($customerIdParam !== null && $customerIdParam !== '') {
+        $custId = filter_var($customerIdParam, FILTER_VALIDATE_INT);
+        if (!$custId || $custId < 1) {
+            ApiResponse::send(['success' => false, 'message' => 'Invalid customer_id filter.'], 400);
+        }
+        $conditions[] = 'b.customer_id = :filter_customer_id';
+        $params['filter_customer_id'] = $custId;
+    }
+}
+
+if ($dateFrom !== '') {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+        ApiResponse::send(['success' => false, 'message' => 'date_from must be YYYY-MM-DD.'], 400);
+    }
+    $conditions[] = 'DATE(b.pickup_datetime) >= :date_from';
+    $params['date_from'] = $dateFrom;
+}
+
+if ($dateTo !== '') {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+        ApiResponse::send(['success' => false, 'message' => 'date_to must be YYYY-MM-DD.'], 400);
+    }
+    $conditions[] = 'DATE(b.pickup_datetime) <= :date_to';
+    $params['date_to'] = $dateTo;
+}
+
 $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
 
 try {
@@ -106,11 +145,22 @@ try {
             d.full_name AS driver_name,
             d.phone AS driver_phone,
             b.pickup_location,
+            b.pickup_latitude,
+            b.pickup_longitude,
             b.destination,
+            b.destination_latitude,
+            b.destination_longitude,
             b.pickup_datetime,
             b.passenger_count,
+            b.estimated_distance_km,
             b.estimated_fare,
             b.booking_status,
+            b.pickup_arrived_at,
+            b.pickup_verified_at,
+            b.started_at,
+            b.destination_arrived_at,
+            b.completion_verified_at,
+            b.completed_at,
             b.created_at,
             b.updated_at
         FROM bookings b

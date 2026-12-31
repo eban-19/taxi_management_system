@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Driver Dashboard</title>
     <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
 <div id="appRoot">
@@ -12,10 +13,10 @@
         <div class="page-header">
             <div>
                 <h1>Driver Dashboard</h1>
-                <p class="page-subtitle">Live overview of your availability, assigned vehicle, and trips.</p>
+                <p class="page-subtitle">Manage your availability, active trips, GPS navigation, and OTP verifications.</p>
             </div>
             <div class="actions-cell">
-                <a href="/taxi_management_system/driver/bookings.html" class="btn btn-primary btn-sm">Manage Trips</a>
+                <a href="/taxi_management_system/driver/bookings.html" class="btn btn-primary btn-sm">All Assigned Trips</a>
                 <a href="/taxi_management_system/driver/profile.html" class="btn btn-secondary btn-sm">My Profile</a>
             </div>
         </div>
@@ -44,23 +45,21 @@
             </div>
         </div>
 
+        <div class="card" id="activeTripCard" style="display: none;">
+            <h2 id="activeTripTitle">Current / Next Trip</h2>
+            <div id="activeTripBody"></div>
+            <div id="driverTripMap" style="height: 260px; border-radius: 10px; margin-top: 1rem; display: none;"></div>
+        </div>
+
         <div class="card">
             <div class="page-header" style="margin-bottom: 0.75rem;">
-                <h2>Active &amp; Upcoming Bookings</h2>
+                <h2>Upcoming &amp; Recent Assigned Bookings</h2>
                 <a href="/taxi_management_system/driver/bookings.html" class="btn btn-secondary btn-sm">View All</a>
             </div>
             <div class="table-wrap">
                 <table>
                     <thead>
-                        <tr>
-                            <th>Reference</th>
-                            <th>Customer</th>
-                            <th>Route</th>
-                            <th>Pickup Time</th>
-                            <th>Passengers</th>
-                            <th>Status</th>
-                            <th>Action</th>
-                        </tr>
+                        <tr><th>Reference</th><th>Customer</th><th>Route</th><th>Pickup Time</th><th>Status</th><th>Action</th></tr>
                     </thead>
                     <tbody id="recentBookingsBody"></tbody>
                 </table>
@@ -68,11 +67,38 @@
         </div>
     </div>
 </div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/taxi_management_system/assets/js/config.js"></script>
 <script src="/taxi_management_system/assets/js/api.js"></script>
 <script src="/taxi_management_system/assets/js/auth.js"></script>
 <script src="/taxi_management_system/assets/js/navigation.js"></script>
 <script>
+let tripMap = null;
+
+function getOptionalDriverGps() {
+    return new Promise((resolve) => {
+        if (!navigator.geolocation) {
+            resolve({});
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({
+                latitude: Number(pos.coords.latitude.toFixed(7)),
+                longitude: Number(pos.coords.longitude.toFixed(7))
+            }),
+            () => resolve({}),
+            { timeout: 5000 }
+        );
+    });
+}
+
+function buildNavUrl(lat, lng, fallbackAddress) {
+    if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+        return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(lat + ',' + lng)}`;
+    }
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(fallbackAddress)}`;
+}
+
 async function loadDashboard() {
     clearAlert('driverDashAlert');
     try {
@@ -83,79 +109,178 @@ async function loadDashboard() {
 
         const { profile, vehicle } = meRes.data;
         const allBookings = bookingsRes.data.bookings || [];
+        const ongoing = allBookings.find(b => b.booking_status === 'IN_PROGRESS');
+        const nextConfirmed = allBookings.find(b => b.booking_status === 'CONFIRMED');
+        const focusTrip = ongoing || nextConfirmed || null;
+
         const activeCount = allBookings.filter(b => ['CONFIRMED', 'IN_PROGRESS'].includes(b.booking_status)).length;
         const completedCount = allBookings.filter(b => b.booking_status === 'COMPLETED').length;
 
         document.getElementById('driverSummaryCards').innerHTML = `
-            <div class="stat-card">
-                <div class="stat-label">Availability</div>
-                <div class="stat-value" style="font-size: 1.3rem;">${statusBadge(profile.availability_status)}</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Assigned Vehicle</div>
-                <div class="stat-value" style="font-size: 1.3rem;">${vehicle ? escapeHtml(vehicle.plate_number) : 'Unassigned'}</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Active / Upcoming Trips</div>
-                <div class="stat-value">${activeCount}</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Completed Trips</div>
-                <div class="stat-value">${completedCount}</div>
-            </div>
+            <div class="stat-card"><div class="stat-label">Availability</div><div class="stat-value" style="font-size: 1.3rem;">${statusBadge(profile.availability_status)}</div></div>
+            <div class="stat-card"><div class="stat-label">Assigned Vehicle</div><div class="stat-value" style="font-size: 1.3rem;">${vehicle ? escapeHtml(vehicle.plate_number) : 'Unassigned'}</div></div>
+            <div class="stat-card"><div class="stat-label">Active / Upcoming Trips</div><div class="stat-value">${activeCount}</div></div>
+            <div class="stat-card"><div class="stat-label">Completed Trips</div><div class="stat-value">${completedCount}</div></div>
         `;
 
         document.getElementById('profileBox').innerHTML = `
-            <div class="table-wrap">
-                <table>
-                    <tbody>
-                        <tr><th>Full Name</th><td>${escapeHtml(profile.full_name)}</td></tr>
-                        <tr><th>Email</th><td>${escapeHtml(profile.email)}</td></tr>
-                        <tr><th>Phone</th><td>${escapeHtml(profile.phone)}</td></tr>
-                        <tr><th>License No.</th><td>${escapeHtml(profile.license_number)}</td></tr>
-                        <tr><th>Verification</th><td>${statusBadge(profile.verification_status)}</td></tr>
-                    </tbody>
-                </table>
-            </div>
+            <div class="table-wrap"><table><tbody>
+                <tr><th>Full Name</th><td>${escapeHtml(profile.full_name)}</td></tr>
+                <tr><th>Email</th><td>${escapeHtml(profile.email)}</td></tr>
+                <tr><th>Phone</th><td>${escapeHtml(profile.phone)}</td></tr>
+                <tr><th>License No.</th><td>${escapeHtml(profile.license_number)}</td></tr>
+                <tr><th>Verification</th><td>${statusBadge(profile.verification_status)}</td></tr>
+            </tbody></table></div>
         `;
-
-        document.getElementById('availabilitySelect').value =
-            profile.availability_status === 'BUSY' ? 'BUSY' : 'AVAILABLE';
+        document.getElementById('availabilitySelect').value = profile.availability_status === 'BUSY' ? 'BUSY' : 'AVAILABLE';
 
         document.getElementById('vehicleBox').innerHTML = vehicle ? `
-            <div class="table-wrap">
-                <table>
-                    <tbody>
-                        <tr><th>Plate Number</th><td><strong>${escapeHtml(vehicle.plate_number)}</strong></td></tr>
-                        <tr><th>Vehicle Type</th><td>${escapeHtml(vehicle.type_name)} (${escapeHtml(vehicle.passenger_capacity)} passengers)</td></tr>
-                        <tr><th>Brand / Model</th><td>${escapeHtml([vehicle.brand, vehicle.model, vehicle.manufacture_year].filter(Boolean).join(' ') || '-')}</td></tr>
-                        <tr><th>Status</th><td>${statusBadge(vehicle.availability_status)}</td></tr>
-                    </tbody>
-                </table>
-            </div>
+            <div class="table-wrap"><table><tbody>
+                <tr><th>Plate Number</th><td><strong>${escapeHtml(vehicle.plate_number)}</strong></td></tr>
+                <tr><th>Vehicle Type</th><td>${escapeHtml(vehicle.type_name)} (${escapeHtml(vehicle.passenger_capacity)} passengers)</td></tr>
+                <tr><th>Brand / Model</th><td>${escapeHtml([vehicle.brand, vehicle.model, vehicle.manufacture_year].filter(Boolean).join(' ') || '-')}</td></tr>
+                <tr><th>Status</th><td>${statusBadge(vehicle.availability_status)}</td></tr>
+            </tbody></table></div>
         ` : '<p class="page-subtitle">No vehicle assigned yet. An Admin or Manager will assign one to you.</p>';
 
-        const recentBookings = allBookings.slice(0, 6);
-        document.getElementById('recentBookingsBody').innerHTML = recentBookings.length ? recentBookings.map(b => {
-            let actionBtn = '<span class="page-subtitle">-</span>';
-            if (b.booking_status === 'CONFIRMED') {
-                actionBtn = `<button type="button" class="btn btn-primary btn-sm" onclick="updateTripStatus(${Number(b.id)}, 'IN_PROGRESS')">Start Trip</button>`;
-            } else if (b.booking_status === 'IN_PROGRESS') {
-                actionBtn = `<button type="button" class="btn btn-success btn-sm" onclick="updateTripStatus(${Number(b.id)}, 'COMPLETED')">Complete Trip</button>`;
+        // Focus Trip Card (Current or Next Confirmed)
+        const card = document.getElementById('activeTripCard');
+        if (focusTrip) {
+            card.style.display = 'block';
+            document.getElementById('activeTripTitle').textContent =
+                `${focusTrip.booking_status === 'IN_PROGRESS' ? 'Current Trip' : 'Next Confirmed Trip'}: ${focusTrip.booking_reference}`;
+
+            const pickupNav = buildNavUrl(focusTrip.pickup_latitude, focusTrip.pickup_longitude, focusTrip.pickup_location);
+            const destNav = buildNavUrl(focusTrip.destination_latitude, focusTrip.destination_longitude, focusTrip.destination);
+
+            let controlsHtml = '';
+            if (focusTrip.booking_status === 'CONFIRMED') {
+                controlsHtml = `
+                    <div class="actions-cell" style="margin-top: 0.75rem;">
+                        <a href="${pickupNav}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Navigate to Pickup</a>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="arrivePickup(${Number(focusTrip.id)})">Arrived at Pickup (Send OTP)</button>
+                    </div>
+                    <div style="margin-top: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+                        <input type="text" id="pickupOtpInput" maxlength="6" placeholder="Enter 6-digit Pickup OTP" style="width: 200px;">
+                        <button type="button" class="btn btn-success btn-sm" onclick="verifyPickupOtp(${Number(focusTrip.id)})">Verify OTP &amp; Start Trip</button>
+                    </div>
+                `;
+            } else if (focusTrip.booking_status === 'IN_PROGRESS') {
+                controlsHtml = `
+                    <div class="actions-cell" style="margin-top: 0.75rem;">
+                        <a href="${destNav}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Navigate to Destination</a>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="arriveDestination(${Number(focusTrip.id)})">Arrived at Destination (Send OTP)</button>
+                    </div>
+                    <div style="margin-top: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+                        <input type="text" id="completionOtpInput" maxlength="6" placeholder="Enter 6-digit Completion OTP" style="width: 220px;">
+                        <button type="button" class="btn btn-success btn-sm" onclick="verifyCompletionOtp(${Number(focusTrip.id)})">Verify OTP &amp; Complete Trip</button>
+                    </div>
+                `;
             }
 
-            return `
-                <tr>
-                    <td><strong>${escapeHtml(b.booking_reference)}</strong></td>
-                    <td>${escapeHtml(b.customer_name)}<br><span class="page-subtitle">${escapeHtml(b.customer_phone || '')}</span></td>
-                    <td>${escapeHtml(b.pickup_location)} &rarr; ${escapeHtml(b.destination)}</td>
-                    <td>${escapeHtml(b.pickup_datetime)}</td>
-                    <td>${escapeHtml(b.passenger_count)}</td>
-                    <td>${statusBadge(b.booking_status)}</td>
-                    <td>${actionBtn}</td>
-                </tr>
+            document.getElementById('activeTripBody').innerHTML = `
+                <p style="font-size: 0.92rem; line-height: 1.7;">
+                    <strong>Customer:</strong> ${escapeHtml(focusTrip.customer_name)} (${escapeHtml(focusTrip.customer_phone || '-')}) |
+                    <strong>Passengers:</strong> ${escapeHtml(focusTrip.passenger_count)} |
+                    <strong>Status:</strong> ${statusBadge(focusTrip.booking_status)}<br>
+                    <strong>Pickup:</strong> ${escapeHtml(focusTrip.pickup_location)}
+                    ${focusTrip.pickup_latitude ? `(${escapeHtml(focusTrip.pickup_latitude)}, ${escapeHtml(focusTrip.pickup_longitude)})` : ''}<br>
+                    <strong>Destination:</strong> ${escapeHtml(focusTrip.destination)}
+                    ${focusTrip.destination_latitude ? `(${escapeHtml(focusTrip.destination_latitude)}, ${escapeHtml(focusTrip.destination_longitude)})` : ''}
+                </p>
+                <p class="page-subtitle" style="margin-top: 0.35rem;">
+                    Note: When you click Arrived or Verify, your browser may ask for GPS location to log an accountability timestamp. If denied, verification still proceeds.
+                </p>
+                ${controlsHtml}
             `;
-        }).join('') : '<tr><td colspan="7">No bookings assigned yet.</td></tr>';
+
+            const mapEl = document.getElementById('driverTripMap');
+            if (tripMap) { tripMap.remove(); tripMap = null; }
+            if (focusTrip.pickup_latitude && focusTrip.destination_latitude && window.L) {
+                mapEl.style.display = 'block';
+                tripMap = L.map('driverTripMap').setView([Number(focusTrip.pickup_latitude), Number(focusTrip.pickup_longitude)], 12);
+                L.tileLayer(APP_CONFIG.MAP_TILE_URL, { attribution: APP_CONFIG.MAP_ATTRIBUTION }).addTo(tripMap);
+                const pm = L.marker([Number(focusTrip.pickup_latitude), Number(focusTrip.pickup_longitude)]).addTo(tripMap).bindPopup('Pickup');
+                const dm = L.marker([Number(focusTrip.destination_latitude), Number(focusTrip.destination_longitude)]).addTo(tripMap).bindPopup('Destination');
+                tripMap.fitBounds(L.featureGroup([pm, dm]).getBounds().pad(0.25));
+            } else {
+                mapEl.style.display = 'none';
+            }
+        } else {
+            card.style.display = 'none';
+        }
+
+        const recent = allBookings.slice(0, 6);
+        document.getElementById('recentBookingsBody').innerHTML = recent.length ? recent.map(b => `
+            <tr>
+                <td><strong>${escapeHtml(b.booking_reference)}</strong></td>
+                <td>${escapeHtml(b.customer_name)}<br><span class="page-subtitle">${escapeHtml(b.customer_phone || '')}</span></td>
+                <td>${escapeHtml(b.pickup_location)} &rarr; ${escapeHtml(b.destination)}</td>
+                <td>${escapeHtml(b.pickup_datetime)}</td>
+                <td>${statusBadge(b.booking_status)}</td>
+                <td><a href="${APP_CONFIG.BASE_PATH}/driver/bookings.html" class="btn btn-secondary btn-sm">Open</a></td>
+            </tr>
+        `).join('') : '<tr><td colspan="6">No bookings assigned yet.</td></tr>';
+    } catch (err) {
+        showAlert('driverDashAlert', err.message, 'error');
+    }
+}
+
+async function arrivePickup(bookingId) {
+    clearAlert('driverDashAlert');
+    const gps = await getOptionalDriverGps();
+    try {
+        const res = await apiFetch(`/driver/arrive-pickup.php?id=${bookingId}`, {
+            method: 'POST',
+            body: JSON.stringify(gps)
+        });
+        showAlert('driverDashAlert', res.message, 'success');
+    } catch (err) {
+        showAlert('driverDashAlert', err.message, 'error');
+    }
+}
+
+async function verifyPickupOtp(bookingId) {
+    clearAlert('driverDashAlert');
+    const otp = document.getElementById('pickupOtpInput').value.trim();
+    const gps = await getOptionalDriverGps();
+    try {
+        const res = await apiFetch(`/driver/verify-pickup.php?id=${bookingId}`, {
+            method: 'POST',
+            body: JSON.stringify({ otp, ...gps })
+        });
+        showAlert('driverDashAlert', res.message, 'success');
+        loadDashboard();
+    } catch (err) {
+        showAlert('driverDashAlert', err.message, 'error');
+    }
+}
+
+async function arriveDestination(bookingId) {
+    clearAlert('driverDashAlert');
+    const gps = await getOptionalDriverGps();
+    try {
+        const res = await apiFetch(`/driver/arrive-destination.php?id=${bookingId}`, {
+            method: 'POST',
+            body: JSON.stringify(gps)
+        });
+        showAlert('driverDashAlert', res.message, 'success');
+    } catch (err) {
+        showAlert('driverDashAlert', err.message, 'error');
+    }
+}
+
+async function verifyCompletionOtp(bookingId) {
+    clearAlert('driverDashAlert');
+    const otp = document.getElementById('completionOtpInput').value.trim();
+    const gps = await getOptionalDriverGps();
+    try {
+        const res = await apiFetch(`/driver/verify-completion.php?id=${bookingId}`, {
+            method: 'POST',
+            body: JSON.stringify({ otp, ...gps })
+        });
+        showAlert('driverDashAlert', res.message, 'success');
+        loadDashboard();
     } catch (err) {
         showAlert('driverDashAlert', err.message, 'error');
     }
@@ -164,7 +289,6 @@ async function loadDashboard() {
 async function updateAvailability() {
     clearAlert('driverDashAlert');
     const availability_status = document.getElementById('availabilitySelect').value;
-
     try {
         await apiFetch('/driver/availability.php', {
             method: 'PATCH',
@@ -175,20 +299,6 @@ async function updateAvailability() {
     } catch (err) {
         showAlert('driverDashAlert', err.message, 'error');
         loadDashboard();
-    }
-}
-
-async function updateTripStatus(bookingId, status) {
-    clearAlert('driverDashAlert');
-    try {
-        await apiFetch(`/driver/booking-status.php?id=${bookingId}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status })
-        });
-        showAlert('driverDashAlert', `Trip status updated to ${status}.`, 'success');
-        loadDashboard();
-    } catch (err) {
-        showAlert('driverDashAlert', err.message, 'error');
     }
 }
 

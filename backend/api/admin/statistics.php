@@ -82,15 +82,19 @@ try {
          WHERE booking_status = 'COMPLETED'"
     )->fetchColumn();
 
-    // Fleet and service summary
+    // Fleet, driver, and verification summary
     $fleetSummary = $db->query(
         "SELECT
             (SELECT COUNT(*) FROM taxi_services) AS total_services,
             (SELECT COUNT(*) FROM taxi_services WHERE status = 'ACTIVE') AS active_services,
             (SELECT COUNT(*) FROM vehicles) AS total_vehicles,
             (SELECT COUNT(*) FROM vehicles WHERE availability_status = 'AVAILABLE') AS available_vehicles,
+            (SELECT COUNT(*) FROM vehicles WHERE availability_status = 'MAINTENANCE') AS maintenance_vehicles,
             (SELECT COUNT(*) FROM drivers) AS total_drivers,
-            (SELECT COUNT(*) FROM drivers WHERE availability_status = 'AVAILABLE') AS available_drivers"
+            (SELECT COUNT(*) FROM drivers WHERE availability_status = 'AVAILABLE' AND verification_status = 'APPROVED') AS available_drivers,
+            (SELECT COUNT(*) FROM drivers WHERE availability_status = 'BUSY') AS busy_drivers,
+            (SELECT COUNT(*) FROM drivers WHERE verification_status = 'PENDING') AS pending_driver_applications,
+            (SELECT COUNT(*) FROM booking_override_requests WHERE status = 'PENDING') AS pending_override_requests"
     )->fetch();
 
     ApiResponse::send([
@@ -115,8 +119,12 @@ try {
                 'active_services' => (int) $fleetSummary['active_services'],
                 'total_vehicles' => (int) $fleetSummary['total_vehicles'],
                 'available_vehicles' => (int) $fleetSummary['available_vehicles'],
+                'maintenance_vehicles' => (int) $fleetSummary['maintenance_vehicles'],
                 'total_drivers' => (int) $fleetSummary['total_drivers'],
                 'available_drivers' => (int) $fleetSummary['available_drivers'],
+                'busy_drivers' => (int) $fleetSummary['busy_drivers'],
+                'pending_driver_applications' => (int) $fleetSummary['pending_driver_applications'],
+                'pending_override_requests' => (int) $fleetSummary['pending_override_requests'],
             ],
         ]
     ]);

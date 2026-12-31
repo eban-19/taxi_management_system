@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../classes/Auth.php';
+require_once __DIR__ . '/../../classes/OtpService.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET');
@@ -49,11 +50,24 @@ try {
             d.full_name AS driver_name,
             d.phone AS driver_phone,
             b.pickup_location,
+            b.pickup_latitude,
+            b.pickup_longitude,
             b.destination,
+            b.destination_latitude,
+            b.destination_longitude,
             b.pickup_datetime,
             b.passenger_count,
+            b.estimated_distance_km,
+            b.base_fare_snapshot,
+            b.price_per_km_snapshot,
             b.estimated_fare,
             b.booking_status,
+            b.pickup_arrived_at,
+            b.pickup_verified_at,
+            b.started_at,
+            b.destination_arrived_at,
+            b.completion_verified_at,
+            b.completed_at,
             b.created_at,
             b.updated_at
          FROM bookings b
@@ -88,6 +102,9 @@ try {
             h.previous_status,
             h.new_status,
             h.changed_by,
+            h.changed_role,
+            h.action_type,
+            h.reason,
             u.full_name AS changed_by_name,
             h.changed_at
          FROM booking_status_history h
@@ -98,13 +115,60 @@ try {
     $historyStmt->execute(['booking_id' => $bookingId]);
     $history = $historyStmt->fetchAll();
 
+    $vtStmt = $db->prepare(
+        'SELECT vt.id, vt.type_name, vt.passenger_capacity
+         FROM service_vehicle_types svt
+         INNER JOIN vehicle_types vt ON svt.vehicle_type_id = vt.id
+         WHERE svt.service_id = :service_id
+         ORDER BY vt.passenger_capacity ASC'
+    );
+    $vtStmt->execute(['service_id' => (int) $booking['taxi_service_id']]);
+    $eligibleVehicleTypes = $vtStmt->fetchAll();
+
+    $eventsStmt = $db->prepare(
+        'SELECT id, event_type, latitude, longitude, recorded_at
+         FROM booking_trip_events
+         WHERE booking_id = :booking_id
+         ORDER BY recorded_at ASC, id ASC'
+    );
+    $eventsStmt->execute(['booking_id' => $bookingId]);
+    $tripEvents = $eventsStmt->fetchAll();
+
+    $data = [
+        'booking' => $booking,
+        'eligible_vehicle_types' => $eligibleVehicleTypes,
+        'status_history' => $history,
+        'trip_events' => $tripEvents,
+    ];
+
+    // Development-only OTP delivery: expose active OTPs ONLY to the owning Customer.
+    if ($user['role'] === 'CUSTOMER' && (int) $booking['customer_id'] === (int) $user['id']) {
+        $otpStmt = $db->prepare(
+            'SELECT verification_type, otp_encrypted, expires_at, verified_at
+             FROM booking_verifications
+             WHERE booking_id = :booking_id
+               AND invalidated_at IS NULL
+             ORDER BY id DESC'
+        );
+        $otpStmt->execute(['booking_id' => $bookingId]);
+        $activeOtps = ['PICKUP' => null, 'COMPLETION' => null];
+        foreach ($otpStmt->fetchAll() as $row) {
+            $type = $row['verification_type'];
+            if ($activeOtps[$type] === null && $row['verified_at'] === null && strtotime((string) $row['expires_at']) >= time()) {
+                $activeOtps[$type] = [
+                    'code' => OtpService::decryptForDevDelivery($row['otp_encrypted']),
+                    'expires_at' => $row['expires_at'],
+                    'delivery_mode' => 'DEV_IN_APP',
+                ];
+            }
+        }
+        $data['active_otps'] = $activeOtps;
+    }
+
     ApiResponse::send([
         'success' => true,
         'message' => 'Booking retrieved successfully.',
-        'data' => [
-            'booking' => $booking,
-            'status_history' => $history,
-        ]
+        'data' => $data
     ]);
 } catch (Throwable $e) {
     error_log($e->getMessage());
