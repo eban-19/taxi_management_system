@@ -93,3 +93,63 @@ function statusBadge(status) {
 
     return `<span class="badge ${cls}">${escapeHtml(s)}</span>`;
 }
+
+function closeAllDropdowns() {
+    document.querySelectorAll('.dropdown-menu.open').forEach(menu => menu.classList.remove('open'));
+}
+
+function toggleActionMenu(btn, event) {
+    if (event) event.stopPropagation();
+    const menu = btn.nextElementSibling;
+    const isOpen = menu && menu.classList.contains('open');
+    closeAllDropdowns();
+    if (!menu || isOpen) return;
+
+    menu.classList.add('open');
+
+    // Position using fixed coordinates so .table-wrap overflow never clips the menu.
+    const rect = btn.getBoundingClientRect();
+    const menuWidth = menu.offsetWidth || 175;
+    const menuHeight = menu.offsetHeight || 140;
+
+    let left = rect.right - menuWidth;
+    if (left < 8) left = 8;
+
+    let top = rect.bottom + 4;
+    if (top + menuHeight > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - menuHeight - 4);
+    }
+
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+}
+
+window.addEventListener('scroll', closeAllDropdowns, true);
+window.addEventListener('resize', closeAllDropdowns);
+
+function openModal(id) {
+    closeAllDropdowns();
+    const el = document.getElementById(id);
+    if (el) el.classList.add('open');
+}
+
+function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.dropdown')) {
+        closeAllDropdowns();
+    }
+    if (e.target.classList && e.target.classList.contains('modal-backdrop')) {
+        e.target.classList.remove('open');
+    }
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        closeAllDropdowns();
+        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+    }
+});

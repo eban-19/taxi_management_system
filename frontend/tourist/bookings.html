@@ -54,12 +54,17 @@
             <div class="pagination" id="paginationBar"></div>
         </div>
 
-        <div class="card" id="detailsCard" style="display: none;">
-            <div class="page-header" style="margin-bottom: 0.75rem;">
-                <h2 id="detailsTitle">Booking Details</h2>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('detailsCard').style.display='none'">Close</button>
+        <!-- Booking Details & OTP Modal -->
+        <div id="detailsModal" class="modal-backdrop">
+            <div class="modal modal-lg">
+                <div class="modal-header">
+                    <h2 id="detailsTitle">Booking Details</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('detailsModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div id="detailsContent"></div>
+                </div>
             </div>
-            <div id="detailsContent"></div>
         </div>
     </div>
 </div>
@@ -90,14 +95,19 @@ async function loadBookings(page = 1) {
                 <td>${escapeHtml(b.passenger_count)}</td>
                 <td>$${Number(b.estimated_fare).toFixed(2)}</td>
                 <td>${statusBadge(b.booking_status)}</td>
-                <td class="actions-cell">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="viewBooking(${Number(b.id)})">Details &amp; OTP</button>
-                    ${['CONFIRMED', 'IN_PROGRESS'].includes(b.booking_status)
-                        ? `<a href="${APP_CONFIG.BASE_PATH}/tourist/track.html?id=${Number(b.id)}" class="btn btn-primary btn-sm">Track Driver</a>`
-                        : ''}
-                    ${['PENDING', 'CONFIRMED'].includes(b.booking_status)
-                        ? `<button type="button" class="btn btn-danger btn-sm" onclick="cancelBooking(${Number(b.id)})">Cancel</button>`
-                        : ''}
+                <td>
+                    <div class="dropdown">
+                        <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                        <div class="dropdown-menu">
+                            <button type="button" class="dropdown-item" onclick="viewBooking(${Number(b.id)})">Details &amp; OTP</button>
+                            ${['CONFIRMED', 'IN_PROGRESS'].includes(b.booking_status)
+                                ? `<a href="${APP_CONFIG.BASE_PATH}/tourist/track.html?id=${Number(b.id)}" class="dropdown-item success">Track Driver</a>`
+                                : ''}
+                            ${['PENDING', 'CONFIRMED'].includes(b.booking_status)
+                                ? `<button type="button" class="dropdown-item danger" onclick="cancelBooking(${Number(b.id)})">Cancel Booking</button>`
+                                : ''}
+                        </div>
+                    </div>
                 </td>
             </tr>
         `).join('') : '<tr><td colspan="8">No bookings found.</td></tr>';
@@ -164,7 +174,7 @@ async function viewBooking(id) {
                 </table>
             </div>
         `;
-        document.getElementById('detailsCard').style.display = 'block';
+        openModal('detailsModal');
     } catch (err) {
         showAlert('bookingsAlert', err.message, 'error');
     }

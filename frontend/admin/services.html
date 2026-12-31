@@ -14,28 +14,10 @@
                 <h1>Taxi Services</h1>
                 <p class="page-subtitle">Configure taxi service pricing and eligible vehicle types.</p>
             </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openCreateServiceModal()">+ Add Taxi Service</button>
         </div>
 
         <div id="servicesAlert" class="alert"></div>
-
-        <div class="card">
-            <h2 id="formTitle">Add Taxi Service</h2>
-            <form id="serviceForm" class="form-grid form-grid-2">
-                <input type="hidden" id="service_id">
-                <div class="form-group"><label for="service_name">Service Name</label><input type="text" id="service_name" required maxlength="150"></div>
-                <div class="form-group"><label for="base_fare">Base Fare ($)</label><input type="number" id="base_fare" step="0.01" min="0" required></div>
-                <div class="form-group"><label for="price_per_km">Price Per km ($)</label><input type="number" id="price_per_km" step="0.01" min="0" required></div>
-                <div class="form-group"><label for="description">Description</label><input type="text" id="description" maxlength="2000"></div>
-                <div class="form-group" style="grid-column: 1 / -1;">
-                    <label>Eligible Vehicle Types (select at least one)</label>
-                    <div id="vehicleTypesCheckboxes" class="actions-cell" style="gap: 0.9rem; padding: 0.5rem 0;"></div>
-                </div>
-                <div class="actions-cell">
-                    <button type="submit" class="btn btn-primary" id="saveBtn">Create Service</button>
-                    <button type="button" class="btn btn-secondary" id="cancelEditBtn" style="display: none;" onclick="resetServiceForm()">Cancel Edit</button>
-                </div>
-            </form>
-        </div>
 
         <div class="card">
             <div class="toolbar">
@@ -57,6 +39,33 @@
                 </table>
             </div>
             <div class="pagination" id="paginationBar"></div>
+        </div>
+
+        <!-- Service Create/Edit Modal -->
+        <div id="serviceModal" class="modal-backdrop">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2 id="formTitle">Add Taxi Service</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('serviceModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <form id="serviceForm" class="form-grid form-grid-2">
+                        <input type="hidden" id="service_id">
+                        <div class="form-group"><label for="service_name">Service Name</label><input type="text" id="service_name" required maxlength="150"></div>
+                        <div class="form-group"><label for="base_fare">Base Fare ($)</label><input type="number" id="base_fare" step="0.01" min="0" required></div>
+                        <div class="form-group"><label for="price_per_km">Price Per km ($)</label><input type="number" id="price_per_km" step="0.01" min="0" required></div>
+                        <div class="form-group"><label for="description">Description</label><input type="text" id="description" maxlength="2000"></div>
+                        <div class="form-group" style="grid-column: 1 / -1;">
+                            <label>Eligible Vehicle Types (select at least one)</label>
+                            <div id="vehicleTypesCheckboxes" class="actions-cell" style="gap: 0.9rem; padding: 0.5rem 0;"></div>
+                        </div>
+                        <div class="actions-cell" style="grid-column: 1 / -1;">
+                            <button type="submit" class="btn btn-primary" id="saveBtn">Create Service</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('serviceModal')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -81,8 +90,7 @@ async function loadVehicleTypeCheckboxes() {
 }
 
 function getSelectedVehicleTypeIds() {
-    return Array.from(document.querySelectorAll('input[name="vehicle_type_ids"]:checked'))
-        .map(cb => Number(cb.value));
+    return Array.from(document.querySelectorAll('input[name="vehicle_type_ids"]:checked')).map(cb => Number(cb.value));
 }
 
 function setSelectedVehicleTypeIds(ids) {
@@ -92,13 +100,13 @@ function setSelectedVehicleTypeIds(ids) {
     });
 }
 
-function resetServiceForm() {
+function openCreateServiceModal() {
     document.getElementById('service_id').value = '';
     document.getElementById('serviceForm').reset();
     setSelectedVehicleTypeIds([]);
     document.getElementById('formTitle').textContent = 'Add Taxi Service';
     document.getElementById('saveBtn').textContent = 'Create Service';
-    document.getElementById('cancelEditBtn').style.display = 'none';
+    openModal('serviceModal');
 }
 
 function editService(s) {
@@ -110,7 +118,7 @@ function editService(s) {
     setSelectedVehicleTypeIds((s.eligible_vehicle_types || []).map(vt => vt.id));
     document.getElementById('formTitle').textContent = `Edit Taxi Service #${s.id}`;
     document.getElementById('saveBtn').textContent = 'Update Service';
-    document.getElementById('cancelEditBtn').style.display = 'inline-flex';
+    openModal('serviceModal');
 }
 
 async function loadServices(page = 1) {
@@ -140,13 +148,18 @@ async function loadServices(page = 1) {
                     <td>$${Number(s.base_fare).toFixed(2)} + $${Number(s.price_per_km).toFixed(2)}/km</td>
                     <td>${typesHtml}</td>
                     <td>${statusBadge(s.status)}</td>
-                    <td class="actions-cell">
+                    <td>
                         ${canModify ? `
-                            <button type="button" class="btn btn-secondary btn-sm" onclick='editService(${JSON.stringify(s)})'>Edit</button>
-                            <button type="button" class="btn btn-sm ${s.status === 'ACTIVE' ? 'btn-danger' : 'btn-success'}"
-                                onclick="toggleServiceStatus(${Number(s.id)}, '${nextStatus}')">
-                                ${s.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                            </button>
+                            <div class="dropdown">
+                                <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                                <div class="dropdown-menu">
+                                    <button type="button" class="dropdown-item" onclick='editService(${JSON.stringify(s)})'>Edit Service</button>
+                                    <button type="button" class="dropdown-item ${s.status === 'ACTIVE' ? 'danger' : 'success'}"
+                                        onclick="toggleServiceStatus(${Number(s.id)}, '${nextStatus}')">
+                                        ${s.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                                    </button>
+                                </div>
+                            </div>
                         ` : '<span class="page-subtitle">Read-only</span>'}
                     </td>
                 </tr>
@@ -213,7 +226,7 @@ async function toggleServiceStatus(id, status) {
                 await apiFetch('/services/create.php', { method: 'POST', body: JSON.stringify(payload) });
                 showAlert('servicesAlert', 'Taxi service created successfully.', 'success');
             }
-            resetServiceForm();
+            closeModal('serviceModal');
             loadServices(1);
         } catch (err) {
             showAlert('servicesAlert', err.message, 'error');

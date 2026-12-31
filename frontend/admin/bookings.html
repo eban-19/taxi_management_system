@@ -20,55 +20,6 @@
 
         <div id="bookingsAlert" class="alert"></div>
 
-        <div class="card" id="assignCard" style="display: none;">
-            <h2 id="assignTitle">Assign Vehicle &amp; Driver</h2>
-            <div id="assignContext" class="page-subtitle" style="margin-bottom: 0.75rem;"></div>
-            <form id="assignForm" class="form-grid form-grid-2">
-                <input type="hidden" id="assign_booking_id">
-                <div class="form-group"><label for="assign_vehicle_id">Eligible Available Vehicle</label><select id="assign_vehicle_id" required></select></div>
-                <div class="form-group"><label for="assign_driver_id">Approved Driver</label><select id="assign_driver_id" required></select></div>
-                <div class="actions-cell">
-                    <button type="submit" class="btn btn-primary" id="assignSubmitBtn">Assign Resources</button>
-                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('assignCard').style.display='none'">Cancel</button>
-                </div>
-            </form>
-        </div>
-
-        <div class="card" id="overrideCard" style="display: none;">
-            <h2 id="overrideTitle">Request Controlled Override</h2>
-            <p class="page-subtitle" style="margin-bottom: 0.75rem;">
-                Managers cannot directly mark trips completed. Submit an override request for Admin review when OTP verification cannot be completed.
-            </p>
-            <form id="overrideForm" class="form-grid">
-                <input type="hidden" id="override_booking_id">
-                <div class="form-grid form-grid-2">
-                    <div class="form-group">
-                        <label for="override_target">Target Status</label>
-                        <select id="override_target" required>
-                            <option value="COMPLETED">COMPLETED</option>
-                            <option value="CANCELLED">CANCELLED</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="override_reason">Reason (required)</label>
-                        <input type="text" id="override_reason" required maxlength="255" placeholder="e.g. Driver phone lost connectivity at destination">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label for="override_explanation">Detailed Explanation</label>
-                    <textarea id="override_explanation" rows="2" required maxlength="2000" placeholder="Explain what happened and how the trip was verified..."></textarea>
-                </div>
-                <div class="form-group">
-                    <label for="override_evidence">Evidence / Reference Note (optional)</label>
-                    <input type="text" id="override_evidence" maxlength="500" placeholder="e.g. Customer confirmed drop-off by phone at 14:30">
-                </div>
-                <div class="actions-cell">
-                    <button type="submit" class="btn btn-primary">Submit Override Request</button>
-                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('overrideCard').style.display='none'">Cancel</button>
-                </div>
-            </form>
-        </div>
-
         <div class="card">
             <div class="toolbar">
                 <input type="text" id="searchInput" placeholder="Search ref, customer, location...">
@@ -99,14 +50,84 @@
             <div class="pagination" id="paginationBar"></div>
         </div>
 
-        <div class="card" id="historyCard" style="display: none;">
-            <div class="page-header" style="margin-bottom: 0.75rem;">
-                <h2 id="historyTitle">Booking Details &amp; Audit Trail</h2>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('historyCard').style.display='none'">Close</button>
+        <!-- Assign Vehicle & Driver Modal -->
+        <div id="assignModal" class="modal-backdrop">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2 id="assignTitle">Assign Vehicle &amp; Driver</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('assignModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div id="assignContext" class="page-subtitle" style="margin-bottom: 0.9rem;"></div>
+                    <form id="assignForm" class="form-grid">
+                        <input type="hidden" id="assign_booking_id">
+                        <div class="form-group"><label for="assign_vehicle_id">Eligible Available Vehicle</label><select id="assign_vehicle_id" required></select></div>
+                        <div class="form-group"><label for="assign_driver_id">Approved Driver</label><select id="assign_driver_id" required></select></div>
+                        <div class="actions-cell">
+                            <button type="submit" class="btn btn-primary" id="assignSubmitBtn">Assign Resources</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('assignModal')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
             </div>
-            <div id="historySummary" style="margin-bottom: 1rem;"></div>
-            <div id="bookingDetailMap" style="height: 260px; border-radius: 10px; margin-bottom: 1rem; display: none;"></div>
-            <div id="historyContent"></div>
+        </div>
+
+        <!-- Request Override Modal -->
+        <div id="overrideModal" class="modal-backdrop">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2 id="overrideTitle">Request Controlled Override</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('overrideModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <p class="page-subtitle" style="margin-bottom: 0.9rem;">
+                        Managers cannot directly mark trips completed. Submit an override request for Admin review when OTP verification cannot be completed.
+                    </p>
+                    <form id="overrideForm" class="form-grid">
+                        <input type="hidden" id="override_booking_id">
+                        <div class="form-grid form-grid-2">
+                            <div class="form-group">
+                                <label for="override_target">Target Status</label>
+                                <select id="override_target" required>
+                                    <option value="COMPLETED">COMPLETED</option>
+                                    <option value="CANCELLED">CANCELLED</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="override_reason">Reason (required)</label>
+                                <input type="text" id="override_reason" required maxlength="255" placeholder="e.g. Driver phone lost connectivity">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="override_explanation">Detailed Explanation</label>
+                            <textarea id="override_explanation" rows="2" required maxlength="2000" placeholder="Explain what happened and how the trip was verified..."></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="override_evidence">Evidence / Reference Note (optional)</label>
+                            <input type="text" id="override_evidence" maxlength="500" placeholder="e.g. Customer confirmed drop-off by phone">
+                        </div>
+                        <div class="actions-cell">
+                            <button type="submit" class="btn btn-primary">Submit Override Request</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('overrideModal')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Booking Details & Audit Trail Modal -->
+        <div id="historyModal" class="modal-backdrop">
+            <div class="modal modal-lg">
+                <div class="modal-header">
+                    <h2 id="historyTitle">Booking Details &amp; Audit Trail</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('historyModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div id="historySummary" style="margin-bottom: 1rem;"></div>
+                    <div id="bookingDetailMap" style="height: 250px; border-radius: 10px; margin-bottom: 1rem; display: none;"></div>
+                    <div id="historyContent"></div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -116,8 +137,6 @@
 <script src="/taxi_management_system/assets/js/auth.js"></script>
 <script src="/taxi_management_system/assets/js/navigation.js"></script>
 <script>
-// Managers & Admins may only confirm, reject, or cancel normally.
-// IN_PROGRESS & COMPLETED require Driver OTP verification or an Admin-approved override.
 const managerTransitionsMap = {
     PENDING: ['CONFIRMED', 'REJECTED', 'CANCELLED'],
     CONFIRMED: ['CANCELLED', 'REJECTED'],
@@ -188,18 +207,17 @@ async function openAssignModal(booking) {
         `).join('') : '<option value="">No approved available drivers</option>';
 
         submitBtn.disabled = !vehicles.length || !drivers.length;
-        document.getElementById('assignCard').style.display = 'block';
+        openModal('assignModal');
     } catch (err) {
         showAlert('bookingsAlert', err.message, 'error');
     }
 }
 
 function openOverrideModal(booking) {
-    document.getElementById('override_booking_id').value = booking.id;
-    document.getElementById('overrideTitle').textContent = `Request Override for ${booking.booking_reference}`;
     document.getElementById('overrideForm').reset();
     document.getElementById('override_booking_id').value = booking.id;
-    document.getElementById('overrideCard').style.display = 'block';
+    document.getElementById('overrideTitle').textContent = `Request Override for ${booking.booking_reference}`;
+    openModal('overrideModal');
 }
 
 async function loadBookings(page = 1) {
@@ -236,18 +254,23 @@ async function loadBookings(page = 1) {
                     <td>${escapeHtml(b.passenger_count)} pax<br>$${Number(b.estimated_fare).toFixed(2)}</td>
                     <td>${b.plate_number ? `${escapeHtml(b.plate_number)}<br>${escapeHtml(b.driver_name || '')}` : '<span class="page-subtitle">Unassigned</span>'}</td>
                     <td>${statusBadge(b.booking_status)}</td>
-                    <td class="actions-cell">
-                        ${['PENDING', 'CONFIRMED'].includes(b.booking_status)
-                            ? `<button type="button" class="btn btn-secondary btn-sm" onclick='openAssignModal(${JSON.stringify(b)})'>Assign</button>`
-                            : ''}
-                        ${nextStatuses.map(ns => `
-                            <button type="button" class="btn btn-sm ${['REJECTED', 'CANCELLED'].includes(ns) ? 'btn-danger' : 'btn-primary'}"
-                                onclick="updateBookingStatus(${Number(b.id)}, '${ns}')">${escapeHtml(ns)}</button>
-                        `).join('')}
-                        ${canOverride
-                            ? `<button type="button" class="btn btn-secondary btn-sm" onclick='openOverrideModal(${JSON.stringify(b)})'>Override</button>`
-                            : ''}
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="viewHistory(${Number(b.id)})">Details</button>
+                    <td>
+                        <div class="dropdown">
+                            <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                            <div class="dropdown-menu">
+                                <button type="button" class="dropdown-item" onclick="viewHistory(${Number(b.id)})">View Details &amp; Audit</button>
+                                ${['PENDING', 'CONFIRMED'].includes(b.booking_status)
+                                    ? `<button type="button" class="dropdown-item" onclick='openAssignModal(${JSON.stringify(b)})'>Assign Vehicle &amp; Driver</button>`
+                                    : ''}
+                                ${nextStatuses.map(ns => `
+                                    <button type="button" class="dropdown-item ${['REJECTED', 'CANCELLED'].includes(ns) ? 'danger' : 'success'}"
+                                        onclick="updateBookingStatus(${Number(b.id)}, '${ns}')">${escapeHtml(ns)}</button>
+                                `).join('')}
+                                ${canOverride
+                                    ? `<button type="button" class="dropdown-item" onclick='openOverrideModal(${JSON.stringify(b)})'>Request Override</button>`
+                                    : ''}
+                            </div>
+                        </div>
                     </td>
                 </tr>
             `;
@@ -297,22 +320,6 @@ async function viewHistory(id) {
             </p>
         `;
 
-        const mapEl = document.getElementById('bookingDetailMap');
-        if (detailMapInstance) {
-            detailMapInstance.remove();
-            detailMapInstance = null;
-        }
-        if (booking.pickup_latitude && booking.destination_latitude && window.L) {
-            mapEl.style.display = 'block';
-            detailMapInstance = L.map('bookingDetailMap').setView([Number(booking.pickup_latitude), Number(booking.pickup_longitude)], 12);
-            L.tileLayer(APP_CONFIG.MAP_TILE_URL, { attribution: APP_CONFIG.MAP_ATTRIBUTION }).addTo(detailMapInstance);
-            const pMarker = L.marker([Number(booking.pickup_latitude), Number(booking.pickup_longitude)]).addTo(detailMapInstance).bindPopup('Pickup');
-            const dMarker = L.marker([Number(booking.destination_latitude), Number(booking.destination_longitude)]).addTo(detailMapInstance).bindPopup('Destination');
-            detailMapInstance.fitBounds(L.featureGroup([pMarker, dMarker]).getBounds().pad(0.25));
-        } else {
-            mapEl.style.display = 'none';
-        }
-
         document.getElementById('historyContent').innerHTML = `
             <h3>Status Audit Trail</h3>
             <div class="table-wrap" style="margin-bottom: 1rem;">
@@ -350,7 +357,26 @@ async function viewHistory(id) {
                 </div>
             ` : ''}
         `;
-        document.getElementById('historyCard').style.display = 'block';
+
+        openModal('historyModal');
+
+        const mapEl = document.getElementById('bookingDetailMap');
+        if (detailMapInstance) {
+            detailMapInstance.remove();
+            detailMapInstance = null;
+        }
+        if (booking.pickup_latitude && booking.destination_latitude && window.L) {
+            mapEl.style.display = 'block';
+            setTimeout(() => {
+                detailMapInstance = L.map('bookingDetailMap').setView([Number(booking.pickup_latitude), Number(booking.pickup_longitude)], 12);
+                L.tileLayer(APP_CONFIG.MAP_TILE_URL, { attribution: APP_CONFIG.MAP_ATTRIBUTION }).addTo(detailMapInstance);
+                const pMarker = L.marker([Number(booking.pickup_latitude), Number(booking.pickup_longitude)]).addTo(detailMapInstance).bindPopup('Pickup');
+                const dMarker = L.marker([Number(booking.destination_latitude), Number(booking.destination_longitude)]).addTo(detailMapInstance).bindPopup('Destination');
+                detailMapInstance.fitBounds(L.featureGroup([pMarker, dMarker]).getBounds().pad(0.25));
+            }, 80);
+        } else {
+            mapEl.style.display = 'none';
+        }
     } catch (err) {
         showAlert('bookingsAlert', err.message, 'error');
     }
@@ -374,7 +400,7 @@ async function viewHistory(id) {
                     driver_id: Number(document.getElementById('assign_driver_id').value)
                 })
             });
-            document.getElementById('assignCard').style.display = 'none';
+            closeModal('assignModal');
             showAlert('bookingsAlert', 'Vehicle and driver assigned successfully.', 'success');
             loadBookings(1);
         } catch (err) {
@@ -396,7 +422,7 @@ async function viewHistory(id) {
                     evidence_note: document.getElementById('override_evidence').value.trim()
                 })
             });
-            document.getElementById('overrideCard').style.display = 'none';
+            closeModal('overrideModal');
             showAlert('bookingsAlert', 'Override request submitted for Admin review.', 'success');
         } catch (err) {
             showAlert('bookingsAlert', err.message, 'error');

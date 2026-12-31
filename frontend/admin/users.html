@@ -14,34 +14,10 @@
                 <h1>User Management</h1>
                 <p class="page-subtitle">Create Manager accounts, update user details, and manage roles and status.</p>
             </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openModal('createManagerModal')">+ Create Manager</button>
         </div>
 
         <div id="usersAlert" class="alert"></div>
-
-        <div class="card">
-            <h2>Create Manager Account</h2>
-            <form id="createManagerForm" class="form-grid form-grid-2">
-                <div class="form-group">
-                    <label for="mgr_name">Full Name</label>
-                    <input type="text" id="mgr_name" required maxlength="150">
-                </div>
-                <div class="form-group">
-                    <label for="mgr_email">Email</label>
-                    <input type="email" id="mgr_email" required maxlength="150">
-                </div>
-                <div class="form-group">
-                    <label for="mgr_phone">Phone</label>
-                    <input type="text" id="mgr_phone" maxlength="30">
-                </div>
-                <div class="form-group">
-                    <label for="mgr_password">Password (min 8 chars)</label>
-                    <input type="password" id="mgr_password" required minlength="8" maxlength="72">
-                </div>
-                <div>
-                    <button type="submit" class="btn btn-primary">Create Manager</button>
-                </div>
-            </form>
-        </div>
 
         <div class="card">
             <div class="toolbar">
@@ -72,18 +48,48 @@
             <div class="pagination" id="paginationBar"></div>
         </div>
 
-        <div class="card" id="editUserCard" style="display: none;">
-            <h2>Edit User</h2>
-            <form id="editUserForm" class="form-grid form-grid-2">
-                <input type="hidden" id="edit_id">
-                <div class="form-group"><label for="edit_name">Full Name</label><input type="text" id="edit_name" required maxlength="150"></div>
-                <div class="form-group"><label for="edit_email">Email</label><input type="email" id="edit_email" required maxlength="150"></div>
-                <div class="form-group"><label for="edit_phone">Phone</label><input type="text" id="edit_phone" maxlength="30"></div>
-                <div class="actions-cell" style="align-items: flex-end;">
-                    <button type="submit" class="btn btn-primary">Save Changes</button>
-                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('editUserCard').style.display='none'">Cancel</button>
+        <!-- Create Manager Modal -->
+        <div id="createManagerModal" class="modal-backdrop">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2>Create Manager Account</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('createManagerModal')">&times;</button>
                 </div>
-            </form>
+                <div class="modal-body">
+                    <form id="createManagerForm" class="form-grid form-grid-2">
+                        <div class="form-group"><label for="mgr_name">Full Name</label><input type="text" id="mgr_name" required maxlength="150"></div>
+                        <div class="form-group"><label for="mgr_email">Email</label><input type="email" id="mgr_email" required maxlength="150"></div>
+                        <div class="form-group"><label for="mgr_phone">Phone</label><input type="text" id="mgr_phone" maxlength="30"></div>
+                        <div class="form-group"><label for="mgr_password">Password (min 8 chars)</label><input type="password" id="mgr_password" required minlength="8" maxlength="72"></div>
+                        <div class="actions-cell" style="grid-column: 1 / -1;">
+                            <button type="submit" class="btn btn-primary">Create Manager</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('createManagerModal')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit User Modal -->
+        <div id="editUserModal" class="modal-backdrop">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2>Edit User</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('editUserModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <form id="editUserForm" class="form-grid">
+                        <input type="hidden" id="edit_id">
+                        <div class="form-group"><label for="edit_name">Full Name</label><input type="text" id="edit_name" required maxlength="150"></div>
+                        <div class="form-group"><label for="edit_email">Email</label><input type="email" id="edit_email" required maxlength="150"></div>
+                        <div class="form-group"><label for="edit_phone">Phone</label><input type="text" id="edit_phone" maxlength="30"></div>
+                        <div class="actions-cell">
+                            <button type="submit" class="btn btn-primary">Save Changes</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('editUserModal')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -127,13 +133,19 @@ async function loadUsers(page = 1) {
                         </select>
                     </td>
                     <td>${statusBadge(u.status)}</td>
-                    <td class="actions-cell">
-                        <button type="button" class="btn btn-secondary btn-sm" onclick='openEdit(${JSON.stringify(u)})'>Edit</button>
-                        <button type="button" class="btn btn-sm ${u.status === 'ACTIVE' ? 'btn-danger' : 'btn-success'}"
-                            ${isSelf && nextStatus === 'INACTIVE' ? 'disabled' : ''}
-                            onclick="toggleStatus(${Number(u.id)}, '${nextStatus}')">
-                            ${u.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                        </button>
+                    <td>
+                        <div class="dropdown">
+                            <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                            <div class="dropdown-menu">
+                                <button type="button" class="dropdown-item" onclick='openEdit(${JSON.stringify(u)})'>Edit User</button>
+                                ${!(isSelf && nextStatus === 'INACTIVE') ? `
+                                    <button type="button" class="dropdown-item ${u.status === 'ACTIVE' ? 'danger' : 'success'}"
+                                        onclick="toggleStatus(${Number(u.id)}, '${nextStatus}')">
+                                        ${u.status === 'ACTIVE' ? 'Deactivate Account' : 'Activate Account'}
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </div>
                     </td>
                 </tr>
             `;
@@ -157,7 +169,7 @@ function openEdit(u) {
     document.getElementById('edit_name').value = u.full_name;
     document.getElementById('edit_email').value = u.email;
     document.getElementById('edit_phone').value = u.phone || '';
-    document.getElementById('editUserCard').style.display = 'block';
+    openModal('editUserModal');
 }
 
 async function toggleStatus(id, status) {
@@ -203,6 +215,7 @@ async function changeRole(id, role) {
                 })
             });
             e.target.reset();
+            closeModal('createManagerModal');
             showAlert('usersAlert', 'Manager account created successfully.', 'success');
             loadUsers(1);
         } catch (err) {
@@ -223,7 +236,7 @@ async function changeRole(id, role) {
                     phone: document.getElementById('edit_phone').value.trim()
                 })
             });
-            document.getElementById('editUserCard').style.display = 'none';
+            closeModal('editUserModal');
             showAlert('usersAlert', 'User updated successfully.', 'success');
             loadUsers(1);
         } catch (err) {

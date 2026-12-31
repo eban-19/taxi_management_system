@@ -70,14 +70,19 @@ async function loadApplications(page = 1) {
                 <td>${escapeHtml(d.license_number)}</td>
                 <td>${statusBadge(d.verification_status)}</td>
                 <td>${statusBadge(d.account_status || 'N/A')}</td>
-                <td class="actions-cell">
-                    <a href="${APP_CONFIG.BASE_PATH}/admin/driver-application.html?id=${Number(d.id)}" class="btn btn-secondary btn-sm">Details</a>
-                    ${d.verification_status !== 'APPROVED'
-                        ? `<button type="button" class="btn btn-success btn-sm" onclick="verifyDriver(${Number(d.id)}, 'APPROVED')">Approve</button>`
-                        : ''}
-                    ${d.verification_status !== 'REJECTED'
-                        ? `<button type="button" class="btn btn-danger btn-sm" onclick="verifyDriver(${Number(d.id)}, 'REJECTED')">Reject</button>`
-                        : ''}
+                <td>
+                    <div class="dropdown">
+                        <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                        <div class="dropdown-menu">
+                            <a href="${APP_CONFIG.BASE_PATH}/admin/driver-application.html?id=${Number(d.id)}" class="dropdown-item">View Details</a>
+                            ${d.verification_status !== 'APPROVED'
+                                ? `<button type="button" class="dropdown-item success" onclick="verifyDriver(${Number(d.id)}, 'APPROVED')">Approve Driver</button>`
+                                : ''}
+                            ${d.verification_status !== 'REJECTED'
+                                ? `<button type="button" class="dropdown-item danger" onclick="verifyDriver(${Number(d.id)}, 'REJECTED')">Reject Application</button>`
+                                : ''}
+                        </div>
+                    </div>
                 </td>
             </tr>
         `).join('') : '<tr><td colspan="8">No driver applications found.</td></tr>';

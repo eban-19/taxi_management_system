@@ -14,52 +14,26 @@
                 <h1>Vehicles &amp; Vehicle Types</h1>
                 <p class="page-subtitle">Manage vehicle categories, capacities, and fleet availability.</p>
             </div>
+            <div class="actions-cell">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openCreateTypeModal()">+ Add Vehicle Type</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openCreateVehicleModal()">+ Add Vehicle</button>
+            </div>
         </div>
 
         <div id="vehiclesAlert" class="alert"></div>
 
-        <div class="grid grid-2">
-            <div class="card">
-                <h2 id="typeFormTitle">Add Vehicle Type</h2>
-                <form id="typeForm" class="form-grid">
-                    <input type="hidden" id="type_id">
-                    <div class="form-group"><label for="type_name">Type Name</label><input type="text" id="type_name" required maxlength="100"></div>
-                    <div class="form-group"><label for="passenger_capacity">Passenger Capacity</label><input type="number" id="passenger_capacity" min="1" max="100" required></div>
-                    <div class="form-group"><label for="type_description">Description</label><input type="text" id="type_description" maxlength="1000"></div>
-                    <div class="actions-cell">
-                        <button type="submit" class="btn btn-primary" id="saveTypeBtn">Create Type</button>
-                        <button type="button" class="btn btn-secondary" id="cancelTypeBtn" style="display: none;" onclick="resetTypeForm()">Cancel</button>
-                    </div>
-                </form>
-
-                <div class="table-wrap" style="margin-top: 1rem;">
-                    <table>
-                        <thead><tr><th>Type</th><th>Cap.</th><th>Vehicles</th><th>Actions</th></tr></thead>
-                        <tbody id="typesBody"></tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="card">
-                <h2 id="vehFormTitle">Add Vehicle</h2>
-                <form id="vehicleForm" class="form-grid">
-                    <input type="hidden" id="vehicle_id">
-                    <div class="form-group"><label for="vehicle_type_id">Vehicle Type</label><select id="vehicle_type_id" required></select></div>
-                    <div class="form-group"><label for="plate_number">Plate Number</label><input type="text" id="plate_number" required maxlength="30"></div>
-                    <div class="form-grid form-grid-2">
-                        <div class="form-group"><label for="brand">Brand</label><input type="text" id="brand" maxlength="100"></div>
-                        <div class="form-group"><label for="model">Model</label><input type="text" id="model" maxlength="100"></div>
-                    </div>
-                    <div class="form-group"><label for="manufacture_year">Manufacture Year</label><input type="number" id="manufacture_year" min="1950" max="2030"></div>
-                    <div class="actions-cell">
-                        <button type="submit" class="btn btn-primary" id="saveVehBtn">Add Vehicle</button>
-                        <button type="button" class="btn btn-secondary" id="cancelVehBtn" style="display: none;" onclick="resetVehicleForm()">Cancel</button>
-                    </div>
-                </form>
+        <div class="card">
+            <h2>Vehicle Types</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Type</th><th>Capacity</th><th>Description</th><th>Vehicles</th><th>Actions</th></tr></thead>
+                    <tbody id="typesBody"></tbody>
+                </table>
             </div>
         </div>
 
         <div class="card">
+            <h2>Fleet Vehicles</h2>
             <div class="toolbar">
                 <input type="text" id="searchInput" placeholder="Search plate, brand, model...">
                 <select id="typeFilter"><option value="">All Types</option></select>
@@ -83,6 +57,54 @@
             </div>
             <div class="pagination" id="paginationBar"></div>
         </div>
+
+        <!-- Vehicle Type Modal -->
+        <div id="typeModal" class="modal-backdrop">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2 id="typeFormTitle">Add Vehicle Type</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('typeModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <form id="typeForm" class="form-grid">
+                        <input type="hidden" id="type_id">
+                        <div class="form-group"><label for="type_name">Type Name</label><input type="text" id="type_name" required maxlength="100"></div>
+                        <div class="form-group"><label for="passenger_capacity">Passenger Capacity</label><input type="number" id="passenger_capacity" min="1" max="100" required></div>
+                        <div class="form-group"><label for="type_description">Description</label><input type="text" id="type_description" maxlength="1000"></div>
+                        <div class="actions-cell">
+                            <button type="submit" class="btn btn-primary" id="saveTypeBtn">Create Type</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('typeModal')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vehicle Modal -->
+        <div id="vehicleModal" class="modal-backdrop">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2 id="vehFormTitle">Add Vehicle</h2>
+                    <button type="button" class="modal-close" onclick="closeModal('vehicleModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <form id="vehicleForm" class="form-grid">
+                        <input type="hidden" id="vehicle_id">
+                        <div class="form-group"><label for="vehicle_type_id">Vehicle Type</label><select id="vehicle_type_id" required></select></div>
+                        <div class="form-group"><label for="plate_number">Plate Number</label><input type="text" id="plate_number" required maxlength="30"></div>
+                        <div class="form-grid form-grid-2">
+                            <div class="form-group"><label for="brand">Brand</label><input type="text" id="brand" maxlength="100"></div>
+                            <div class="form-group"><label for="model">Model</label><input type="text" id="model" maxlength="100"></div>
+                        </div>
+                        <div class="form-group"><label for="manufacture_year">Manufacture Year</label><input type="number" id="manufacture_year" min="1950" max="2030"></div>
+                        <div class="actions-cell">
+                            <button type="submit" class="btn btn-primary" id="saveVehBtn">Add Vehicle</button>
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('vehicleModal')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 <script src="/taxi_management_system/assets/js/config.js"></script>
@@ -92,12 +114,12 @@
 <script>
 let isAdmin = false;
 
-function resetTypeForm() {
+function openCreateTypeModal() {
     document.getElementById('type_id').value = '';
     document.getElementById('typeForm').reset();
     document.getElementById('typeFormTitle').textContent = 'Add Vehicle Type';
     document.getElementById('saveTypeBtn').textContent = 'Create Type';
-    document.getElementById('cancelTypeBtn').style.display = 'none';
+    openModal('typeModal');
 }
 
 function editType(t) {
@@ -107,15 +129,15 @@ function editType(t) {
     document.getElementById('type_description').value = t.description || '';
     document.getElementById('typeFormTitle').textContent = `Edit Type #${t.id}`;
     document.getElementById('saveTypeBtn').textContent = 'Update Type';
-    document.getElementById('cancelTypeBtn').style.display = 'inline-flex';
+    openModal('typeModal');
 }
 
-function resetVehicleForm() {
+function openCreateVehicleModal() {
     document.getElementById('vehicle_id').value = '';
     document.getElementById('vehicleForm').reset();
     document.getElementById('vehFormTitle').textContent = 'Add Vehicle';
     document.getElementById('saveVehBtn').textContent = 'Add Vehicle';
-    document.getElementById('cancelVehBtn').style.display = 'none';
+    openModal('vehicleModal');
 }
 
 function editVehicle(v) {
@@ -127,7 +149,7 @@ function editVehicle(v) {
     document.getElementById('manufacture_year').value = v.manufacture_year || '';
     document.getElementById('vehFormTitle').textContent = `Edit Vehicle #${v.id}`;
     document.getElementById('saveVehBtn').textContent = 'Update Vehicle';
-    document.getElementById('cancelVehBtn').style.display = 'inline-flex';
+    openModal('vehicleModal');
 }
 
 async function loadVehicleTypes() {
@@ -137,12 +159,18 @@ async function loadVehicleTypes() {
 
         document.getElementById('typesBody').innerHTML = types.map(t => `
             <tr>
-                <td>${escapeHtml(t.type_name)}</td>
+                <td><strong>${escapeHtml(t.type_name)}</strong></td>
                 <td>${escapeHtml(t.passenger_capacity)}</td>
+                <td>${escapeHtml(t.description || '-')}</td>
                 <td>${escapeHtml(t.vehicle_count)}</td>
-                <td class="actions-cell">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick='editType(${JSON.stringify(t)})'>Edit</button>
-                    ${isAdmin ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteType(${Number(t.id)})">Delete</button>` : ''}
+                <td>
+                    <div class="dropdown">
+                        <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                        <div class="dropdown-menu">
+                            <button type="button" class="dropdown-item" onclick='editType(${JSON.stringify(t)})'>Edit Type</button>
+                            ${isAdmin ? `<button type="button" class="dropdown-item danger" onclick="deleteType(${Number(t.id)})">Delete Type</button>` : ''}
+                        </div>
+                    </div>
                 </td>
             </tr>
         `).join('');
@@ -184,8 +212,13 @@ async function loadVehicles(page = 1) {
                         <option value="INACTIVE" ${v.availability_status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
                     </select>
                 </td>
-                <td class="actions-cell">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick='editVehicle(${JSON.stringify(v)})'>Edit</button>
+                <td>
+                    <div class="dropdown">
+                        <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                        <div class="dropdown-menu">
+                            <button type="button" class="dropdown-item" onclick='editVehicle(${JSON.stringify(v)})'>Edit Vehicle</button>
+                        </div>
+                    </div>
                 </td>
             </tr>
         `).join('') : '<tr><td colspan="7">No vehicles found.</td></tr>';
@@ -251,7 +284,7 @@ async function changeVehicleStatus(id, availability_status) {
                 await apiFetch('/vehicle-types/create.php', { method: 'POST', body: JSON.stringify(payload) });
                 showAlert('vehiclesAlert', 'Vehicle type created.', 'success');
             }
-            resetTypeForm();
+            closeModal('typeModal');
             await loadVehicleTypes();
             loadVehicles(1);
         } catch (err) {
@@ -280,7 +313,7 @@ async function changeVehicleStatus(id, availability_status) {
                 await apiFetch('/vehicles/create.php', { method: 'POST', body: JSON.stringify(payload) });
                 showAlert('vehiclesAlert', 'Vehicle added.', 'success');
             }
-            resetVehicleForm();
+            closeModal('vehicleModal');
             await loadVehicleTypes();
             loadVehicles(1);
         } catch (err) {

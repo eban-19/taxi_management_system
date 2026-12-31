@@ -79,10 +79,15 @@ async function loadOverrides() {
                         ${r.evidence_note ? `<br><span class="page-subtitle"><em>Evidence: ${escapeHtml(r.evidence_note)}</em></span>` : ''}
                     </td>
                     <td>${statusBadge(r.status)}${r.reviewed_by_name ? `<br><span class="page-subtitle">By ${escapeHtml(r.reviewed_by_name)}</span>` : ''}</td>
-                    <td class="actions-cell">
+                    <td>
                         ${canReview ? `
-                            <button type="button" class="btn btn-success btn-sm" onclick="reviewOverride(${Number(r.id)}, 'APPROVED')">Approve</button>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="reviewOverride(${Number(r.id)}, 'REJECTED')">Reject</button>
+                            <div class="dropdown">
+                                <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
+                                <div class="dropdown-menu">
+                                    <button type="button" class="dropdown-item success" onclick="reviewOverride(${Number(r.id)}, 'APPROVED')">Approve Override</button>
+                                    <button type="button" class="dropdown-item danger" onclick="reviewOverride(${Number(r.id)}, 'REJECTED')">Reject Override</button>
+                                </div>
+                            </div>
                         ` : '<span class="page-subtitle">-</span>'}
                     </td>
                 </tr>

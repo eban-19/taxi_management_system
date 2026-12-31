@@ -57,19 +57,29 @@ async function loadDashboard() {
         const res = await apiFetch('/admin/statistics.php');
         const { visitors, bookings, fleet } = res.data;
 
+        const pendingApprovals = fleet.pending_driver_applications + fleet.pending_override_requests;
+
         document.getElementById('summaryCards').innerHTML = `
-            <div class="stat-card"><div class="stat-label">Total Bookings</div><div class="stat-value">${bookings.total_bookings}</div></div>
-            <div class="stat-card"><div class="stat-label">Pending Bookings</div><div class="stat-value">${bookings.by_status.PENDING}</div></div>
-            <div class="stat-card"><div class="stat-label">Confirmed Bookings</div><div class="stat-value">${bookings.by_status.CONFIRMED}</div></div>
-            <div class="stat-card"><div class="stat-label">Ongoing Trips</div><div class="stat-value">${bookings.by_status.IN_PROGRESS}</div></div>
-            <div class="stat-card"><div class="stat-label">Completed Trips</div><div class="stat-value">${bookings.by_status.COMPLETED}</div></div>
-            <div class="stat-card"><div class="stat-label">Cancelled / Rejected</div><div class="stat-value">${bookings.by_status.CANCELLED + bookings.by_status.REJECTED}</div></div>
-            <div class="stat-card"><div class="stat-label">Available / Busy Drivers</div><div class="stat-value">${fleet.available_drivers} / ${fleet.busy_drivers}</div></div>
-            <div class="stat-card"><div class="stat-label">Vehicles (Avail / Maint)</div><div class="stat-value">${fleet.available_vehicles} / ${fleet.maintenance_vehicles}</div></div>
-            <div class="stat-card"><div class="stat-label">Active Taxi Services</div><div class="stat-value">${fleet.active_services} / ${fleet.total_services}</div></div>
-            <div class="stat-card"><div class="stat-label">Completed Revenue</div><div class="stat-value">$${Number(bookings.completed_revenue).toFixed(2)}</div></div>
-            <div class="stat-card"><div class="stat-label">Pending Driver Apps</div><div class="stat-value">${fleet.pending_driver_applications}</div></div>
-            <div class="stat-card"><div class="stat-label">Pending Overrides</div><div class="stat-value">${fleet.pending_override_requests}</div></div>
+            <div class="stat-card">
+                <div class="stat-label">Total Bookings</div>
+                <div class="stat-value">${bookings.total_bookings}</div>
+                <div class="page-subtitle">${bookings.by_status.PENDING} pending &bull; ${bookings.by_status.CONFIRMED} confirmed &bull; ${bookings.by_status.IN_PROGRESS} ongoing</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Completed Revenue</div>
+                <div class="stat-value">$${Number(bookings.completed_revenue).toFixed(2)}</div>
+                <div class="page-subtitle">${bookings.by_status.COMPLETED} completed &bull; ${bookings.by_status.CANCELLED + bookings.by_status.REJECTED} closed</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Fleet &amp; Drivers Available</div>
+                <div class="stat-value">${fleet.available_drivers} / ${fleet.available_vehicles}</div>
+                <div class="page-subtitle">${fleet.available_drivers} drivers (${fleet.busy_drivers} busy) &bull; ${fleet.available_vehicles} vehicles &bull; ${fleet.active_services} services</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Pending Reviews</div>
+                <div class="stat-value">${pendingApprovals}</div>
+                <div class="page-subtitle">${fleet.pending_driver_applications} driver apps &bull; ${fleet.pending_override_requests} overrides</div>
+            </div>
         `;
 
         document.getElementById('bookingStatusBody').innerHTML = Object.entries(bookings.by_status)
