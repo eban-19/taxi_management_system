@@ -92,6 +92,9 @@ async function loadBookings(page = 1) {
                 <td>${statusBadge(b.booking_status)}</td>
                 <td class="actions-cell">
                     <button type="button" class="btn btn-secondary btn-sm" onclick="viewBooking(${Number(b.id)})">Details &amp; OTP</button>
+                    ${['CONFIRMED', 'IN_PROGRESS'].includes(b.booking_status)
+                        ? `<a href="${APP_CONFIG.BASE_PATH}/tourist/track.html?id=${Number(b.id)}" class="btn btn-primary btn-sm">Track Driver</a>`
+                        : ''}
                     ${['PENDING', 'CONFIRMED'].includes(b.booking_status)
                         ? `<button type="button" class="btn btn-danger btn-sm" onclick="cancelBooking(${Number(b.id)})">Cancel</button>`
                         : ''}

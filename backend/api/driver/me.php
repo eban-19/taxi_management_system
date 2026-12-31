@@ -41,6 +41,23 @@ try {
         $vehicle = $vehStmt->fetch() ?: null;
     }
 
+    $locStmt = $db->prepare(
+        'SELECT latitude, longitude, accuracy, is_sharing, updated_at
+         FROM driver_locations
+         WHERE driver_id = :driver_id
+         LIMIT 1'
+    );
+    $locStmt->execute(['driver_id' => (int) $driver['id']]);
+    $location = $locStmt->fetch() ?: null;
+
+    $activeStmt = $db->prepare(
+        "SELECT COUNT(*) FROM bookings
+         WHERE driver_id = :driver_id
+           AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
+    );
+    $activeStmt->execute(['driver_id' => (int) $driver['id']]);
+    $hasActiveBooking = (int) $activeStmt->fetchColumn() > 0;
+
     ApiResponse::send([
         'success' => true,
         'message' => 'Driver profile retrieved successfully.',
@@ -54,10 +71,20 @@ try {
                 'license_number' => $driver['license_number'],
                 'availability_status' => $driver['availability_status'],
                 'verification_status' => $driver['verification_status'],
+                'is_online' => (bool) $driver['is_online'],
+                'last_online_at' => $driver['last_online_at'],
+                'has_active_booking' => $hasActiveBooking,
                 'account_status' => $user['status'],
                 'created_at' => $driver['created_at'],
             ],
             'vehicle' => $vehicle,
+            'location' => $location ? [
+                'latitude' => (float) $location['latitude'],
+                'longitude' => (float) $location['longitude'],
+                'accuracy' => $location['accuracy'] !== null ? (float) $location['accuracy'] : null,
+                'is_sharing' => (bool) $location['is_sharing'],
+                'updated_at' => $location['updated_at'],
+            ] : null,
         ]
     ]);
 } catch (Throwable $e) {

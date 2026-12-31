@@ -107,6 +107,8 @@ class Auth
                 d.license_number,
                 d.availability_status,
                 d.verification_status,
+                d.is_online,
+                d.last_online_at,
                 d.created_at,
                 d.updated_at
              FROM drivers d

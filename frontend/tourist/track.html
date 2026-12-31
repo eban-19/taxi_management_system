@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Driver Tracking - Tourist Portal</title>
+    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+<div id="appRoot">
+    <div id="pageContent">
+        <div class="page-header">
+            <div>
+                <h1 id="trackTitle">Live Driver Tracking</h1>
+                <p class="page-subtitle">Real-time location updates for your assigned taxi.</p>
+            </div>
+            <a href="/taxi_management_system/tourist/bookings.html" class="btn btn-secondary btn-sm">Back to My Bookings</a>
+        </div>
+
+        <div id="trackAlert" class="alert"></div>
+
+        <div class="grid grid-2">
+            <div class="card">
+                <h2>Trip &amp; Driver Details</h2>
+                <div id="tripInfoBox"><p class="page-subtitle">Loading booking details...</p></div>
+            </div>
+            <div class="card">
+                <h2>Live Tracking Status</h2>
+                <div id="trackingStatusBox"><p class="page-subtitle">Checking driver location...</p></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Live Map</h2>
+            <div id="trackingMap" style="height: 360px; border-radius: 10px; border: 1px solid var(--border);"></div>
+        </div>
+    </div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/taxi_management_system/assets/js/config.js"></script>
+<script src="/taxi_management_system/assets/js/api.js"></script>
+<script src="/taxi_management_system/assets/js/auth.js"></script>
+<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script>
+const POLL_INTERVAL_MS = 6000;
+let bookingId = 0;
+let pollTimer = null;
+let map = null;
+let pickupMarker = null;
+let destMarker = null;
+let driverMarker = null;
+let mapFitted = false;
+
+const driverIcon = L.divIcon({
+    className: 'driver-live-pin',
+    html: '<div style="background:#2563eb;color:#fff;font-weight:700;font-size:11px;padding:4px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);white-space:nowrap;">DRIVER</div>',
+    iconSize: [56, 24],
+    iconAnchor: [28, 12]
+});
+
+async function pollTracking() {
+    try {
+        const res = await apiFetch(`/bookings/track.php?id=${bookingId}`);
+        const { booking, driver, vehicle, tracking } = res.data;
+
+        document.getElementById('trackTitle').textContent = `Tracking ${booking.booking_reference}`;
+
+        document.getElementById('tripInfoBox').innerHTML = `
+            <p style="font-size: 0.92rem; line-height: 1.7;">
+                <strong>Status:</strong> ${statusBadge(booking.booking_status)} |
+                <strong>Service:</strong> ${escapeHtml(booking.service_name)}<br>
+                <strong>Driver:</strong> ${driver ? `${escapeHtml(driver.full_name)} (${escapeHtml(driver.phone || '-')})` : 'Not assigned'}<br>
+                <strong>Vehicle:</strong> ${vehicle ? `${escapeHtml(vehicle.plate_number)} &bull; ${escapeHtml(vehicle.vehicle_type || '')} ${escapeHtml([vehicle.brand, vehicle.model].filter(Boolean).join(' '))}` : 'Not assigned'}<br>
+                <strong>Pickup:</strong> ${escapeHtml(booking.pickup_location)}<br>
+                <strong>Destination:</strong> ${escapeHtml(booking.destination)}
+            </p>
+        `;
+
+        const tStatusBadge = tracking.status === 'LIVE'
+            ? '<span class="badge badge-success">LIVE</span>'
+            : (tracking.status === 'STALE' ? '<span class="badge badge-warning">STALE</span>' : '<span class="badge badge-info">' + escapeHtml(tracking.status) + '</span>');
+
+        const dl = tracking.driver_location;
+        document.getElementById('trackingStatusBox').innerHTML = `
+            <p style="font-size: 0.92rem; line-height: 1.7;">
+                <strong>Tracking:</strong> ${tStatusBadge}<br>
+                <span>${escapeHtml(tracking.message)}</span><br>
+                ${dl ? `<strong>Last Update:</strong> ${escapeHtml(dl.updated_at)} (${escapeHtml(dl.age_seconds)}s ago)` : ''}
+            </p>
+        `;
+
+        const boundsPoints = [];
+        if (booking.pickup_latitude !== null && booking.pickup_longitude !== null) {
+            const pPos = [booking.pickup_latitude, booking.pickup_longitude];
+            boundsPoints.push(pPos);
+            if (!pickupMarker) {
+                pickupMarker = L.marker(pPos).addTo(map).bindPopup('Pickup Location');
+            }
+        }
+        if (booking.destination_latitude !== null && booking.destination_longitude !== null) {
+            const dPos = [booking.destination_latitude, booking.destination_longitude];
+            boundsPoints.push(dPos);
+            if (!destMarker) {
+                destMarker = L.marker(dPos).addTo(map).bindPopup('Destination');
+            }
+        }
+
+        if (dl) {
+            const drvPos = [dl.latitude, dl.longitude];
+            boundsPoints.push(drvPos);
+            if (driverMarker) {
+                driverMarker.setLatLng(drvPos);
+            } else {
+                driverMarker = L.marker(drvPos, { icon: driverIcon }).addTo(map).bindPopup('Assigned Driver');
+            }
+        } else if (driverMarker) {
+            map.removeLayer(driverMarker);
+            driverMarker = null;
+        }
+
+        if (!mapFitted && boundsPoints.length > 0) {
+            if (boundsPoints.length === 1) {
+                map.setView(boundsPoints[0], 14);
+            } else {
+                map.fitBounds(L.latLngBounds(boundsPoints).pad(0.25));
+            }
+            mapFitted = true;
+        }
+
+        if (['COMPLETED', 'CANCELLED', 'REJECTED'].includes(booking.booking_status) && pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+    } catch (err) {
+        showAlert('trackAlert', `Tracking refresh failed: ${err.message}`, 'error');
+    }
+}
+
+(async () => {
+    const user = await requireAuth(['CUSTOMER', 'ADMIN', 'MANAGER']);
+    if (!user) return;
+
+    const params = new URLSearchParams(window.location.search);
+    bookingId = parseInt(params.get('id') || '0', 10);
+    if (!bookingId || bookingId < 1) {
+        window.location.href = `${APP_CONFIG.BASE_PATH}/tourist/bookings.html`;
+        return;
+    }
+
+    renderLayout(user, { activeNav: 'tourist_bookings', pageTitle: 'Live Driver Tracking' });
+
+    map = L.map('trackingMap').setView(APP_CONFIG.DEFAULT_MAP_CENTER, APP_CONFIG.DEFAULT_MAP_ZOOM);
+    L.tileLayer(APP_CONFIG.MAP_TILE_URL, { attribution: APP_CONFIG.MAP_ATTRIBUTION }).addTo(map);
+
+    await pollTracking();
+    pollTimer = setInterval(pollTracking, POLL_INTERVAL_MS);
+})();
+</script>
+</body>
+</html>

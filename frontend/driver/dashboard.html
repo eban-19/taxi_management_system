@@ -13,7 +13,7 @@
         <div class="page-header">
             <div>
                 <h1>Driver Dashboard</h1>
-                <p class="page-subtitle">Manage your availability, active trips, GPS navigation, and OTP verifications.</p>
+                <p class="page-subtitle">Manage your Online/Offline status, GPS location sharing, and active trips.</p>
             </div>
             <div class="actions-cell">
                 <a href="/taxi_management_system/driver/bookings.html" class="btn btn-primary btn-sm">All Assigned Trips</a>
@@ -27,10 +27,16 @@
 
         <div class="grid grid-2" style="margin-top: 1.25rem;">
             <div class="card">
-                <h2>Driver Profile &amp; Availability</h2>
-                <div id="profileBox"><p class="page-subtitle">Loading profile...</p></div>
-                <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center;">
-                    <label for="availabilitySelect" style="margin: 0;">Availability:</label>
+                <h2>Online Status &amp; Location Sharing</h2>
+                <div id="onlineControlBox" style="margin-bottom: 1rem;">
+                    <p class="page-subtitle" id="gpsStatusText" style="margin-bottom: 0.75rem;">Checking status...</p>
+                    <div class="actions-cell">
+                        <button type="button" id="goOnlineBtn" class="btn btn-success btn-sm" onclick="setOnlineStatus(true)">Go Online</button>
+                        <button type="button" id="goOfflineBtn" class="btn btn-danger btn-sm" onclick="setOnlineStatus(false)">Go Offline</button>
+                    </div>
+                </div>
+                <div style="padding-top: 1rem; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center;">
+                    <label for="availabilitySelect" style="margin: 0;">Booking Availability:</label>
                     <select id="availabilitySelect" style="width: auto; min-width: 150px;">
                         <option value="AVAILABLE">AVAILABLE</option>
                         <option value="BUSY">BUSY</option>
@@ -40,8 +46,9 @@
             </div>
 
             <div class="card">
-                <h2>Assigned Vehicle</h2>
-                <div id="vehicleBox"><p class="page-subtitle">Loading vehicle...</p></div>
+                <h2>Driver Profile &amp; Assigned Vehicle</h2>
+                <div id="profileBox"><p class="page-subtitle">Loading profile...</p></div>
+                <div id="vehicleBox" style="margin-top: 0.85rem;"></div>
             </div>
         </div>
 
@@ -73,14 +80,104 @@
 <script src="/taxi_management_system/assets/js/auth.js"></script>
 <script src="/taxi_management_system/assets/js/navigation.js"></script>
 <script>
+const LOCATION_THROTTLE_MS = 7000;
 let tripMap = null;
+let geoWatchId = null;
+let lastSentAt = 0;
+let lastCoords = null;
+
+function setGpsFeedback(text) {
+    const el = document.getElementById('gpsStatusText');
+    if (el) el.textContent = text;
+}
+
+function startLocationWatch(reasonLabel) {
+    if (!navigator.geolocation) {
+        setGpsFeedback('Geolocation is not supported by this browser.');
+        return;
+    }
+    if (geoWatchId !== null) return;
+
+    setGpsFeedback(`Requesting GPS permission (${reasonLabel})...`);
+    geoWatchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+            const now = Date.now();
+            const lat = Number(pos.coords.latitude.toFixed(7));
+            const lng = Number(pos.coords.longitude.toFixed(7));
+            const acc = pos.coords.accuracy ? Number(pos.coords.accuracy.toFixed(2)) : null;
+
+            const movedEnough = !lastCoords ||
+                Math.abs(lastCoords.lat - lat) > 0.00005 ||
+                Math.abs(lastCoords.lng - lng) > 0.00005;
+
+            if (now - lastSentAt < LOCATION_THROTTLE_MS && !movedEnough) {
+                return;
+            }
+            if (now - lastSentAt < 4000) {
+                return;
+            }
+
+            lastSentAt = now;
+            lastCoords = { lat, lng };
+
+            try {
+                await apiFetch('/driver/location.php', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        latitude: lat,
+                        longitude: lng,
+                        accuracy: acc,
+                        timestamp: new Date(pos.timestamp || now).toISOString()
+                    })
+                });
+                setGpsFeedback(`Sharing live GPS (${lat.toFixed(5)}, ${lng.toFixed(5)}) — updated ${new Date().toLocaleTimeString()}`);
+            } catch (err) {
+                setGpsFeedback(`Location update error: ${err.message}`);
+            }
+        },
+        (err) => {
+            if (err.code === 1) {
+                setGpsFeedback('GPS permission denied. Enable browser location access to share your position.');
+            } else {
+                setGpsFeedback('Unable to read GPS location. Retrying when signal is available...');
+            }
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+}
+
+function stopLocationWatch() {
+    if (geoWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(geoWatchId);
+        geoWatchId = null;
+    }
+    lastSentAt = 0;
+    lastCoords = null;
+    setGpsFeedback('Offline — location sharing is stopped.');
+}
+
+async function setOnlineStatus(goOnline) {
+    clearAlert('driverDashAlert');
+    try {
+        const res = await apiFetch('/driver/online-status.php', {
+            method: 'PATCH',
+            body: JSON.stringify({ is_online: goOnline })
+        });
+        showAlert('driverDashAlert', res.message, 'success');
+        if (goOnline) {
+            startLocationWatch('Online');
+        } else {
+            stopLocationWatch();
+        }
+        await loadDashboard();
+    } catch (err) {
+        showAlert('driverDashAlert', err.message, 'error');
+    }
+}
 
 function getOptionalDriverGps() {
     return new Promise((resolve) => {
-        if (!navigator.geolocation) {
-            resolve({});
-            return;
-        }
+        if (!navigator.geolocation) { resolve({}); return; }
         navigator.geolocation.getCurrentPosition(
             (pos) => resolve({
                 latitude: Number(pos.coords.latitude.toFixed(7)),
@@ -100,14 +197,13 @@ function buildNavUrl(lat, lng, fallbackAddress) {
 }
 
 async function loadDashboard() {
-    clearAlert('driverDashAlert');
     try {
         const [meRes, bookingsRes] = await Promise.all([
             apiFetch('/driver/me.php'),
             apiFetch('/driver/bookings.php?limit=50')
         ]);
 
-        const { profile, vehicle } = meRes.data;
+        const { profile, vehicle, location } = meRes.data;
         const allBookings = bookingsRes.data.bookings || [];
         const ongoing = allBookings.find(b => b.booking_status === 'IN_PROGRESS');
         const nextConfirmed = allBookings.find(b => b.booking_status === 'CONFIRMED');
@@ -116,34 +212,43 @@ async function loadDashboard() {
         const activeCount = allBookings.filter(b => ['CONFIRMED', 'IN_PROGRESS'].includes(b.booking_status)).length;
         const completedCount = allBookings.filter(b => b.booking_status === 'COMPLETED').length;
 
+        document.getElementById('goOnlineBtn').disabled = profile.is_online;
+        document.getElementById('goOfflineBtn').disabled = !profile.is_online || profile.has_active_booking;
+
+        if (profile.has_active_booking) {
+            startLocationWatch('Active Booking Required');
+        } else if (profile.is_online) {
+            startLocationWatch('Online');
+        } else {
+            stopLocationWatch();
+        }
+
+        const onlineBadge = profile.is_online
+            ? '<span class="badge badge-success">ONLINE</span>'
+            : '<span class="badge badge-danger">OFFLINE</span>';
+
         document.getElementById('driverSummaryCards').innerHTML = `
-            <div class="stat-card"><div class="stat-label">Availability</div><div class="stat-value" style="font-size: 1.3rem;">${statusBadge(profile.availability_status)}</div></div>
+            <div class="stat-card"><div class="stat-label">Online Status</div><div class="stat-value" style="font-size: 1.3rem;">${onlineBadge}</div></div>
+            <div class="stat-card"><div class="stat-label">Booking Availability</div><div class="stat-value" style="font-size: 1.3rem;">${statusBadge(profile.availability_status)}</div></div>
             <div class="stat-card"><div class="stat-label">Assigned Vehicle</div><div class="stat-value" style="font-size: 1.3rem;">${vehicle ? escapeHtml(vehicle.plate_number) : 'Unassigned'}</div></div>
-            <div class="stat-card"><div class="stat-label">Active / Upcoming Trips</div><div class="stat-value">${activeCount}</div></div>
-            <div class="stat-card"><div class="stat-label">Completed Trips</div><div class="stat-value">${completedCount}</div></div>
+            <div class="stat-card"><div class="stat-label">Active / Completed Trips</div><div class="stat-value">${activeCount} / ${completedCount}</div></div>
         `;
 
         document.getElementById('profileBox').innerHTML = `
-            <div class="table-wrap"><table><tbody>
-                <tr><th>Full Name</th><td>${escapeHtml(profile.full_name)}</td></tr>
-                <tr><th>Email</th><td>${escapeHtml(profile.email)}</td></tr>
-                <tr><th>Phone</th><td>${escapeHtml(profile.phone)}</td></tr>
-                <tr><th>License No.</th><td>${escapeHtml(profile.license_number)}</td></tr>
-                <tr><th>Verification</th><td>${statusBadge(profile.verification_status)}</td></tr>
-            </tbody></table></div>
+            <p style="font-size: 0.92rem; line-height: 1.65;">
+                <strong>Name:</strong> ${escapeHtml(profile.full_name)} | <strong>Phone:</strong> ${escapeHtml(profile.phone)}<br>
+                <strong>License:</strong> ${escapeHtml(profile.license_number)} | <strong>Verification:</strong> ${statusBadge(profile.verification_status)}
+            </p>
         `;
         document.getElementById('availabilitySelect').value = profile.availability_status === 'BUSY' ? 'BUSY' : 'AVAILABLE';
 
         document.getElementById('vehicleBox').innerHTML = vehicle ? `
-            <div class="table-wrap"><table><tbody>
-                <tr><th>Plate Number</th><td><strong>${escapeHtml(vehicle.plate_number)}</strong></td></tr>
-                <tr><th>Vehicle Type</th><td>${escapeHtml(vehicle.type_name)} (${escapeHtml(vehicle.passenger_capacity)} passengers)</td></tr>
-                <tr><th>Brand / Model</th><td>${escapeHtml([vehicle.brand, vehicle.model, vehicle.manufacture_year].filter(Boolean).join(' ') || '-')}</td></tr>
-                <tr><th>Status</th><td>${statusBadge(vehicle.availability_status)}</td></tr>
-            </tbody></table></div>
-        ` : '<p class="page-subtitle">No vehicle assigned yet. An Admin or Manager will assign one to you.</p>';
+            <p style="font-size: 0.92rem; line-height: 1.65;">
+                <strong>Vehicle:</strong> ${escapeHtml(vehicle.plate_number)} &mdash; ${escapeHtml(vehicle.type_name)} (${escapeHtml(vehicle.passenger_capacity)} pax) ${statusBadge(vehicle.availability_status)}<br>
+                ${location && location.updated_at ? `<span class="page-subtitle">Last saved GPS: ${escapeHtml(location.updated_at)}</span>` : ''}
+            </p>
+        ` : '<p class="page-subtitle">No vehicle assigned yet.</p>';
 
-        // Focus Trip Card (Current or Next Confirmed)
         const card = document.getElementById('activeTripCard');
         if (focusTrip) {
             card.style.display = 'block';
@@ -183,13 +288,11 @@ async function loadDashboard() {
                     <strong>Customer:</strong> ${escapeHtml(focusTrip.customer_name)} (${escapeHtml(focusTrip.customer_phone || '-')}) |
                     <strong>Passengers:</strong> ${escapeHtml(focusTrip.passenger_count)} |
                     <strong>Status:</strong> ${statusBadge(focusTrip.booking_status)}<br>
-                    <strong>Pickup:</strong> ${escapeHtml(focusTrip.pickup_location)}
-                    ${focusTrip.pickup_latitude ? `(${escapeHtml(focusTrip.pickup_latitude)}, ${escapeHtml(focusTrip.pickup_longitude)})` : ''}<br>
+                    <strong>Pickup:</strong> ${escapeHtml(focusTrip.pickup_location)}<br>
                     <strong>Destination:</strong> ${escapeHtml(focusTrip.destination)}
-                    ${focusTrip.destination_latitude ? `(${escapeHtml(focusTrip.destination_latitude)}, ${escapeHtml(focusTrip.destination_longitude)})` : ''}
                 </p>
                 <p class="page-subtitle" style="margin-top: 0.35rem;">
-                    Note: When you click Arrived or Verify, your browser may ask for GPS location to log an accountability timestamp. If denied, verification still proceeds.
+                    Location sharing is required while an active booking is in progress (going Offline is disabled until completion).
                 </p>
                 ${controlsHtml}
             `;
@@ -230,14 +333,9 @@ async function arrivePickup(bookingId) {
     clearAlert('driverDashAlert');
     const gps = await getOptionalDriverGps();
     try {
-        const res = await apiFetch(`/driver/arrive-pickup.php?id=${bookingId}`, {
-            method: 'POST',
-            body: JSON.stringify(gps)
-        });
+        const res = await apiFetch(`/driver/arrive-pickup.php?id=${bookingId}`, { method: 'POST', body: JSON.stringify(gps) });
         showAlert('driverDashAlert', res.message, 'success');
-    } catch (err) {
-        showAlert('driverDashAlert', err.message, 'error');
-    }
+    } catch (err) { showAlert('driverDashAlert', err.message, 'error'); }
 }
 
 async function verifyPickupOtp(bookingId) {
@@ -245,29 +343,19 @@ async function verifyPickupOtp(bookingId) {
     const otp = document.getElementById('pickupOtpInput').value.trim();
     const gps = await getOptionalDriverGps();
     try {
-        const res = await apiFetch(`/driver/verify-pickup.php?id=${bookingId}`, {
-            method: 'POST',
-            body: JSON.stringify({ otp, ...gps })
-        });
+        const res = await apiFetch(`/driver/verify-pickup.php?id=${bookingId}`, { method: 'POST', body: JSON.stringify({ otp, ...gps }) });
         showAlert('driverDashAlert', res.message, 'success');
         loadDashboard();
-    } catch (err) {
-        showAlert('driverDashAlert', err.message, 'error');
-    }
+    } catch (err) { showAlert('driverDashAlert', err.message, 'error'); }
 }
 
 async function arriveDestination(bookingId) {
     clearAlert('driverDashAlert');
     const gps = await getOptionalDriverGps();
     try {
-        const res = await apiFetch(`/driver/arrive-destination.php?id=${bookingId}`, {
-            method: 'POST',
-            body: JSON.stringify(gps)
-        });
+        const res = await apiFetch(`/driver/arrive-destination.php?id=${bookingId}`, { method: 'POST', body: JSON.stringify(gps) });
         showAlert('driverDashAlert', res.message, 'success');
-    } catch (err) {
-        showAlert('driverDashAlert', err.message, 'error');
-    }
+    } catch (err) { showAlert('driverDashAlert', err.message, 'error'); }
 }
 
 async function verifyCompletionOtp(bookingId) {
@@ -275,25 +363,17 @@ async function verifyCompletionOtp(bookingId) {
     const otp = document.getElementById('completionOtpInput').value.trim();
     const gps = await getOptionalDriverGps();
     try {
-        const res = await apiFetch(`/driver/verify-completion.php?id=${bookingId}`, {
-            method: 'POST',
-            body: JSON.stringify({ otp, ...gps })
-        });
+        const res = await apiFetch(`/driver/verify-completion.php?id=${bookingId}`, { method: 'POST', body: JSON.stringify({ otp, ...gps }) });
         showAlert('driverDashAlert', res.message, 'success');
         loadDashboard();
-    } catch (err) {
-        showAlert('driverDashAlert', err.message, 'error');
-    }
+    } catch (err) { showAlert('driverDashAlert', err.message, 'error'); }
 }
 
 async function updateAvailability() {
     clearAlert('driverDashAlert');
     const availability_status = document.getElementById('availabilitySelect').value;
     try {
-        await apiFetch('/driver/availability.php', {
-            method: 'PATCH',
-            body: JSON.stringify({ availability_status })
-        });
+        await apiFetch('/driver/availability.php', { method: 'PATCH', body: JSON.stringify({ availability_status }) });
         showAlert('driverDashAlert', `Availability updated to ${availability_status}.`, 'success');
         loadDashboard();
     } catch (err) {

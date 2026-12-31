@@ -106,6 +106,7 @@ taxi_management_system/
    ```powershell
    php backend/database/migrate_driver_verification.php
    php backend/database/migrate_advanced_features.php
+   php backend/database/migrate_tracking.php
    ```
 4. (Optional) Seed demo accounts for local development/testing via CLI:
    ```powershell

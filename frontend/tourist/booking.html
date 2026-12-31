@@ -13,7 +13,7 @@
         <div class="page-header">
             <div>
                 <h1>Book a Taxi</h1>
-                <p class="page-subtitle">Enter addresses, pin pickup and destination on the map, and review your fare estimate.</p>
+                <p class="page-subtitle">Discover nearby available taxis, select a service, pin pickup &amp; destination, and book.</p>
             </div>
             <a href="/taxi_management_system/tourist/bookings.html" class="btn btn-secondary">View My Bookings</a>
         </div>
@@ -24,11 +24,21 @@
             <div class="card">
                 <h2>Trip Details</h2>
                 <form id="bookingForm" class="form-grid">
-                    <div class="form-group">
-                        <label for="taxi_service_id">Taxi Service</label>
-                        <select id="taxi_service_id" required></select>
-                        <span id="serviceTypesNote" class="page-subtitle"></span>
+                    <div class="form-grid form-grid-2">
+                        <div class="form-group">
+                            <label for="taxi_service_id">Taxi Service Category</label>
+                            <select id="taxi_service_id" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="radiusKmSelect">Nearby Search Radius</label>
+                            <select id="radiusKmSelect">
+                                <option value="5" selected>Within 5 km</option>
+                                <option value="10">Within 10 km</option>
+                                <option value="25">Within 25 km</option>
+                            </select>
+                        </div>
                     </div>
+                    <span id="serviceTypesNote" class="page-subtitle"></span>
 
                     <div class="form-group">
                         <label for="pickup_location">Pickup Address</label>
@@ -63,15 +73,17 @@
             </div>
 
             <div class="card">
-                <h2>Select Pickup &amp; Destination on Map</h2>
+                <h2>Nearby Taxis &amp; Map Selection</h2>
                 <div class="actions-cell" style="margin-bottom: 0.75rem;">
                     <button type="button" id="modePickupBtn" class="btn btn-primary btn-sm" onclick="setMapMode('pickup')">Pin Pickup</button>
                     <button type="button" id="modeDestBtn" class="btn btn-secondary btn-sm" onclick="setMapMode('destination')">Pin Destination</button>
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="useMyLocation()">Use My Location</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="detectCustomerLocation()">Use My Location</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="refreshNearbyTaxis()">Refresh Nearby Taxis</button>
                 </div>
+                <div id="nearbyStatusBanner" class="page-subtitle" style="margin-bottom: 0.65rem;">Requesting your location to find nearby available taxis...</div>
                 <div id="bookingMap" style="height: 320px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 0.75rem;"></div>
                 <p class="page-subtitle" id="coordsSummary" style="line-height: 1.6;">
-                    Click on the map to place markers, or drag markers to fine-tune.
+                    Click on the map to place pickup/destination pins, or drag markers to adjust.
                 </p>
             </div>
         </div>
@@ -90,6 +102,7 @@ let pickupMarker = null;
 let destMarker = null;
 let pickupCoords = null;
 let destCoords = null;
+let taxiMarkersLayer = null;
 
 function haversineKm(lat1, lng1, lat2, lng2) {
     const toRad = (deg) => deg * Math.PI / 180;
@@ -137,6 +150,29 @@ function updateSummaryAndFare() {
     }
 }
 
+async function reverseGeocodeAndFill(type, lat, lng) {
+    const inputId = type === 'pickup' ? 'pickup_location' : 'destination';
+    const inputEl = document.getElementById(inputId);
+    if (!inputEl) return;
+
+    const fallbackText = `Pinned Location (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+    inputEl.value = 'Looking up address...';
+
+    try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`;
+        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) {
+            inputEl.value = fallbackText;
+            return;
+        }
+        const data = await res.json();
+        const label = (data && data.display_name) ? String(data.display_name).slice(0, 250) : fallbackText;
+        inputEl.value = label;
+    } catch (_) {
+        inputEl.value = fallbackText;
+    }
+}
+
 function placeMarker(type, lat, lng) {
     const pos = [lat, lng];
     if (type === 'pickup') {
@@ -144,14 +180,18 @@ function placeMarker(type, lat, lng) {
         if (pickupMarker) {
             pickupMarker.setLatLng(pos);
         } else {
-            pickupMarker = L.marker(pos, { draggable: true }).addTo(map).bindPopup('Pickup Location');
+            pickupMarker = L.marker(pos, { draggable: true }).addTo(map).bindPopup('Your Pickup Location');
             pickupMarker.on('dragend', () => {
                 const ll = pickupMarker.getLatLng();
                 pickupCoords = { lat: ll.lat, lng: ll.lng };
                 updateSummaryAndFare();
+                refreshNearbyTaxis();
+                reverseGeocodeAndFill('pickup', ll.lat, ll.lng);
             });
         }
         pickupMarker.openPopup();
+        refreshNearbyTaxis();
+        reverseGeocodeAndFill('pickup', lat, lng);
     } else {
         destCoords = { lat, lng };
         if (destMarker) {
@@ -162,18 +202,78 @@ function placeMarker(type, lat, lng) {
                 const ll = destMarker.getLatLng();
                 destCoords = { lat: ll.lat, lng: ll.lng };
                 updateSummaryAndFare();
+                reverseGeocodeAndFill('destination', ll.lat, ll.lng);
             });
         }
         destMarker.openPopup();
+        reverseGeocodeAndFill('destination', lat, lng);
     }
     updateSummaryAndFare();
 }
 
-function useMyLocation() {
-    if (!navigator.geolocation) {
-        showAlert('bookingAlert', 'Geolocation is not supported by your browser.', 'error');
+async function refreshNearbyTaxis() {
+    const banner = document.getElementById('nearbyStatusBanner');
+    if (!pickupCoords) {
+        banner.textContent = 'Pin your pickup location on the map (or allow location access) to see nearby available taxis.';
         return;
     }
+
+    const serviceId = document.getElementById('taxi_service_id').value;
+    const radiusKm = document.getElementById('radiusKmSelect').value;
+    banner.textContent = 'Searching for nearby available taxis...';
+
+    const params = new URLSearchParams({
+        latitude: String(pickupCoords.lat),
+        longitude: String(pickupCoords.lng),
+        radius_km: String(radiusKm)
+    });
+    if (serviceId) params.set('taxi_service_id', serviceId);
+
+    try {
+        const res = await apiFetch(`/taxis/nearby.php?${params.toString()}`);
+        const taxis = res.data.taxis || [];
+        taxiMarkersLayer.clearLayers();
+
+        if (!taxis.length) {
+            banner.textContent = `No eligible available taxis found within ${radiusKm} km for the selected service.`;
+            return;
+        }
+
+        banner.textContent = `Found ${taxis.length} available taxi(s) within ${radiusKm} km.`;
+
+        const taxiIcon = L.divIcon({
+            className: 'taxi-map-pin',
+            html: '<div style="background:#f59e0b;color:#0f172a;font-weight:700;font-size:11px;padding:4px 7px;border-radius:999px;border:2px solid #0f172a;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap;">TAXI</div>',
+            iconSize: [44, 24],
+            iconAnchor: [22, 12]
+        });
+
+        taxis.forEach(t => {
+            const details = [t.brand, t.model, t.manufacture_year].filter(Boolean).join(' ');
+            const popupHtml = `
+                <div style="font-size:13px;line-height:1.5;">
+                    <strong>${escapeHtml(t.vehicle_type)}</strong> (${escapeHtml(t.passenger_capacity)} pax)<br>
+                    <strong>Vehicle:</strong> ${escapeHtml(t.plate_number)}${details ? ' &bull; ' + escapeHtml(details) : ''}<br>
+                    <strong>Driver:</strong> ${escapeHtml(t.driver_name)}<br>
+                    <strong>Service:</strong> ${escapeHtml(t.service_category)}<br>
+                    <strong>Distance:</strong> ~${Number(t.distance_km).toFixed(2)} km<br>
+                    <strong>Status:</strong> ${escapeHtml(t.availability_status)}
+                </div>
+            `;
+            L.marker([t.latitude, t.longitude], { icon: taxiIcon }).addTo(taxiMarkersLayer).bindPopup(popupHtml);
+        });
+    } catch (err) {
+        banner.textContent = `Unable to load nearby taxis: ${err.message}`;
+    }
+}
+
+function detectCustomerLocation() {
+    const banner = document.getElementById('nearbyStatusBanner');
+    if (!navigator.geolocation) {
+        banner.textContent = 'Geolocation is not supported by your browser. Please click on the map to select your pickup location.';
+        return;
+    }
+    banner.textContent = 'Requesting browser location permission...';
     navigator.geolocation.getCurrentPosition(
         (pos) => {
             const { latitude, longitude } = pos.coords;
@@ -181,7 +281,10 @@ function useMyLocation() {
             placeMarker('pickup', latitude, longitude);
             setMapMode('destination');
         },
-        () => showAlert('bookingAlert', 'Location permission denied. Please click on the map to place your pin.', 'info')
+        () => {
+            banner.textContent = 'Location permission denied or unavailable. Please click on the map to manually select your pickup location.';
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
     );
 }
 
@@ -200,6 +303,8 @@ function useMyLocation() {
 
     map = L.map('bookingMap').setView(APP_CONFIG.DEFAULT_MAP_CENTER, APP_CONFIG.DEFAULT_MAP_ZOOM);
     L.tileLayer(APP_CONFIG.MAP_TILE_URL, { attribution: APP_CONFIG.MAP_ATTRIBUTION }).addTo(map);
+    taxiMarkersLayer = L.layerGroup().addTo(map);
+
     map.on('click', (e) => {
         placeMarker(mapMode, e.latlng.lat, e.latlng.lng);
         if (mapMode === 'pickup' && !destCoords) {
@@ -223,7 +328,13 @@ function useMyLocation() {
         showAlert('bookingAlert', err.message, 'error');
     }
 
-    document.getElementById('taxi_service_id').addEventListener('change', updateSummaryAndFare);
+    document.getElementById('taxi_service_id').addEventListener('change', () => {
+        updateSummaryAndFare();
+        refreshNearbyTaxis();
+    });
+    document.getElementById('radiusKmSelect').addEventListener('change', refreshNearbyTaxis);
+
+    detectCustomerLocation();
 
     document.getElementById('bookingForm').addEventListener('submit', async (e) => {
         e.preventDefault();
