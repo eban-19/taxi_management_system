@@ -106,7 +106,11 @@ taxi_management_system/
    ```powershell
    php backend/database/migrate_driver_verification.php
    ```
-4. (Optional) Create an initial Admin account via CLI:
+4. (Optional) Seed demo accounts for local development/testing via CLI:
+   ```powershell
+   php backend/database/seed_demo_accounts.php
+   ```
+   Or create a custom initial Admin account via CLI:
    ```powershell
    php backend/database/create_admin.php
    ```
