@@ -63,7 +63,7 @@ try {
         ], 403);
     }
 
-    if (!in_array($booking['booking_status'], ['PENDING', 'CONFIRMED'], true)) {
+    if (!in_array($booking['booking_status'], ['PENDING', 'CONFIRMED', 'IN_PROGRESS'], true)) {
         $db->rollBack();
 
         ApiResponse::send([
@@ -75,9 +75,21 @@ try {
     $previousStatus = $booking['booking_status'];
 
     $updateStmt = $db->prepare(
-        "UPDATE bookings SET booking_status = 'CANCELLED' WHERE id = :id"
+        "UPDATE bookings
+         SET booking_status = 'CANCELLED',
+             cancelled_at = NOW()
+         WHERE id = :id"
     );
     $updateStmt->execute(['id' => $bookingId]);
+
+    // Invalidate any active OTP verification records for this booking.
+    $db->prepare(
+        'UPDATE booking_verifications
+         SET invalidated_at = NOW(), otp_encrypted = NULL
+         WHERE booking_id = :booking_id
+           AND verified_at IS NULL
+           AND invalidated_at IS NULL'
+    )->execute(['booking_id' => $bookingId]);
 
     $historyStmt = $db->prepare(
         "INSERT INTO booking_status_history
@@ -92,11 +104,11 @@ try {
         'changed_role' => $user['role'],
     ]);
 
-    // Release vehicle if no other IN_PROGRESS booking holds it.
+    // Release vehicle if no other active (CONFIRMED or IN_PROGRESS) booking holds it.
     if ($booking['vehicle_id'] !== null) {
         $otherVehStmt = $db->prepare(
             "SELECT COUNT(*) FROM bookings
-             WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+             WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
         );
         $otherVehStmt->execute([
             'vehicle_id' => $booking['vehicle_id'],
@@ -112,11 +124,11 @@ try {
         }
     }
 
-    // Release driver if no other IN_PROGRESS booking holds them.
+    // Release driver reservation if no other active booking holds them (preserves is_online state).
     if ($booking['driver_id'] !== null) {
         $otherDrvStmt = $db->prepare(
             "SELECT COUNT(*) FROM bookings
-             WHERE driver_id = :driver_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+             WHERE driver_id = :driver_id AND id != :id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
         );
         $otherDrvStmt->execute([
             'driver_id' => $booking['driver_id'],

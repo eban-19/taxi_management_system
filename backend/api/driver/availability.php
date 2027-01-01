@@ -49,7 +49,7 @@ try {
     if ($availabilityStatus === 'AVAILABLE') {
         $activeTripStmt = $db->prepare(
             "SELECT COUNT(*) FROM bookings
-             WHERE driver_id = :driver_id AND booking_status = 'IN_PROGRESS'"
+             WHERE driver_id = :driver_id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
         );
         $activeTripStmt->execute(['driver_id' => (int) $driver['id']]);
 
@@ -58,7 +58,7 @@ try {
 
             ApiResponse::send([
                 'success' => false,
-                'message' => 'Cannot set availability to AVAILABLE while you have an IN_PROGRESS trip.'
+                'message' => 'Cannot set availability to AVAILABLE while you have an active (CONFIRMED or IN_PROGRESS) ride.'
             ], 409);
         }
     }

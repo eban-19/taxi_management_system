@@ -29,6 +29,14 @@ if ($coords['error'] !== null || $coords['lat'] === null || $coords['lng'] === n
     ], 422);
 }
 
+$destCoords = GeoHelper::validatePair($_GET['dest_latitude'] ?? null, $_GET['dest_longitude'] ?? null, 'Destination');
+if ($destCoords['error'] !== null) {
+    ApiResponse::send([
+        'success' => false,
+        'message' => $destCoords['error']
+    ], 422);
+}
+
 $serviceIdParam = $_GET['taxi_service_id'] ?? ($_GET['service_id'] ?? null);
 $serviceId = null;
 if ($serviceIdParam !== null && $serviceIdParam !== '') {
@@ -50,9 +58,10 @@ try {
     $db = Database::getConnection();
 
     $selectedServiceName = null;
+    $selectedService = null;
     if ($serviceId !== null) {
         $svcStmt = $db->prepare(
-            "SELECT id, service_name, status FROM taxi_services WHERE id = :id LIMIT 1"
+            "SELECT id, service_name, base_fare, price_per_km, status FROM taxi_services WHERE id = :id LIMIT 1"
         );
         $svcStmt->execute(['id' => $serviceId]);
         $svc = $svcStmt->fetch();
@@ -60,9 +69,11 @@ try {
             ApiResponse::send(['success' => false, 'message' => 'Selected taxi service is unavailable or inactive.'], 422);
         }
         $selectedServiceName = $svc['service_name'];
+        $selectedService = $svc;
     }
 
-    // Fetch all eligible online, available, unbooked drivers with fresh, sharing GPS coordinates.
+    // Fetch all eligible online, available, unreserved drivers with fresh, sharing GPS coordinates.
+    // Unrelated future CONFIRMED bookings (> 120 min away) do not hide an available online driver.
     $sql = "
         SELECT
             d.id AS driver_id,
@@ -97,7 +108,13 @@ try {
           AND NOT EXISTS (
               SELECT 1 FROM bookings b
               WHERE b.driver_id = d.id
-                AND b.booking_status IN ('CONFIRMED', 'IN_PROGRESS')
+                AND (
+                    b.booking_status = 'IN_PROGRESS'
+                    OR (
+                        b.booking_status = 'CONFIRMED'
+                        AND ABS(TIMESTAMPDIFF(MINUTE, b.pickup_datetime, NOW())) < 120
+                    )
+                )
           )
     ";
 
@@ -118,9 +135,9 @@ try {
     $stmt->execute($params);
     $candidates = $stmt->fetchAll();
 
-    // Map vehicle_type_id -> active service names for display
+    // Map vehicle_type_id -> active service details for display and fare estimation
     $svcMapStmt = $db->query(
-        "SELECT svt.vehicle_type_id, ts.id AS service_id, ts.service_name
+        "SELECT svt.vehicle_type_id, ts.id AS service_id, ts.service_name, ts.base_fare, ts.price_per_km
          FROM service_vehicle_types svt
          INNER JOIN taxi_services ts ON svt.service_id = ts.id
          WHERE ts.status = 'ACTIVE'
@@ -132,7 +149,19 @@ try {
         $servicesByType[$vtId][] = [
             'id' => (int) $row['service_id'],
             'service_name' => $row['service_name'],
+            'base_fare' => number_format((float) $row['base_fare'], 2, '.', ''),
+            'price_per_km' => number_format((float) $row['price_per_km'], 2, '.', ''),
         ];
+    }
+
+    $tripDistanceKm = null;
+    if ($destCoords['lat'] !== null && $destCoords['lng'] !== null) {
+        $tripDistanceKm = GeoHelper::haversineKm(
+            $coords['lat'],
+            $coords['lng'],
+            $destCoords['lat'],
+            $destCoords['lng']
+        );
     }
 
     $nearbyTaxis = [];
@@ -148,6 +177,14 @@ try {
         $distanceKm = GeoHelper::haversineKm($coords['lat'], $coords['lng'], $lat, $lng);
 
         if ($distanceKm <= $radiusKm) {
+            $fareService = $selectedService ?? ($eligibleServices[0] ?? null);
+            $estimatedFare = null;
+            if ($fareService !== null) {
+                $base = (float) $fareService['base_fare'];
+                $perKm = (float) $fareService['price_per_km'];
+                $estimatedFare = number_format($base + (($tripDistanceKm ?? 0.0) * $perKm), 2, '.', '');
+            }
+
             $nearbyTaxis[] = [
                 'driver_id' => (int) $row['driver_id'],
                 'driver_name' => $row['driver_name'],
@@ -165,6 +202,8 @@ try {
                 'accuracy' => $row['accuracy'] !== null ? (float) $row['accuracy'] : null,
                 'location_updated_at' => $row['location_updated_at'],
                 'distance_km' => $distanceKm,
+                'estimated_trip_distance_km' => $tripDistanceKm,
+                'estimated_fare' => $estimatedFare,
                 'service_category' => $selectedServiceName ?? implode(', ', array_column($eligibleServices, 'service_name')),
                 'eligible_services' => $eligibleServices,
             ];

@@ -154,13 +154,18 @@ try {
             b.passenger_count,
             b.estimated_distance_km,
             b.estimated_fare,
+            b.final_distance_km,
+            b.final_fare,
             b.booking_status,
+            b.accepted_at,
+            b.rejected_at,
             b.pickup_arrived_at,
             b.pickup_verified_at,
             b.started_at,
             b.destination_arrived_at,
             b.completion_verified_at,
             b.completed_at,
+            b.cancelled_at,
             b.created_at,
             b.updated_at
         FROM bookings b

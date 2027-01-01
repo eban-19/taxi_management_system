@@ -52,6 +52,14 @@
             </div>
         </div>
 
+        <div class="card" id="incomingRequestsCard" style="display: none; border-color: var(--primary);">
+            <div class="page-header" style="margin-bottom: 0.75rem;">
+                <h2>Incoming Ride Requests</h2>
+                <span class="badge badge-warning" id="pendingRequestsCount">0 Pending</span>
+            </div>
+            <div id="incomingRequestsBody" style="display: flex; flex-direction: column; gap: 0.75rem;"></div>
+        </div>
+
         <div class="card" id="activeTripCard" style="display: none;">
             <h2 id="activeTripTitle">Current / Next Trip</h2>
             <div id="activeTripBody"></div>
@@ -205,9 +213,34 @@ async function loadDashboard() {
 
         const { profile, vehicle, location } = meRes.data;
         const allBookings = bookingsRes.data.bookings || [];
+        const pendingRequests = allBookings.filter(b => b.booking_status === 'PENDING');
         const ongoing = allBookings.find(b => b.booking_status === 'IN_PROGRESS');
         const nextConfirmed = allBookings.find(b => b.booking_status === 'CONFIRMED');
         const focusTrip = ongoing || nextConfirmed || null;
+
+        const reqCard = document.getElementById('incomingRequestsCard');
+        const reqBody = document.getElementById('incomingRequestsBody');
+        const reqCount = document.getElementById('pendingRequestsCount');
+        if (pendingRequests.length) {
+            reqCard.style.display = 'block';
+            reqCount.textContent = `${pendingRequests.length} Pending`;
+            reqBody.innerHTML = pendingRequests.map(req => `
+                <div style="border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem; background: var(--bg); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;">
+                    <div style="font-size: 0.92rem; line-height: 1.55;">
+                        <strong>${escapeHtml(req.booking_reference)}</strong> &bull; ${escapeHtml(req.service_name)} &bull; <strong>Est. $${Number(req.estimated_fare).toFixed(2)}</strong><br>
+                        <strong>Customer:</strong> ${escapeHtml(req.customer_name)} (${escapeHtml(req.customer_phone || '-')}) &bull; ${escapeHtml(req.passenger_count)} pax<br>
+                        <strong>Route:</strong> ${escapeHtml(req.pickup_location)} &rarr; ${escapeHtml(req.destination)}<br>
+                        <span class="page-subtitle">Pickup: ${escapeHtml(req.pickup_datetime)}</span>
+                    </div>
+                    <div class="actions-cell">
+                        <button type="button" class="btn btn-success btn-sm" onclick="respondBooking(${Number(req.id)}, 'ACCEPT')">Accept Ride</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="respondBooking(${Number(req.id)}, 'REJECT')">Reject</button>
+                    </div>
+                </div>
+            `).join('');
+        } else {
+            reqCard.style.display = 'none';
+        }
 
         const activeCount = allBookings.filter(b => ['CONFIRMED', 'IN_PROGRESS'].includes(b.booking_status)).length;
         const completedCount = allBookings.filter(b => b.booking_status === 'COMPLETED').length;
@@ -329,6 +362,21 @@ async function loadDashboard() {
     }
 }
 
+async function respondBooking(bookingId, action) {
+    clearAlert('driverDashAlert');
+    try {
+        const res = await apiFetch(`/driver/respond-booking.php?id=${bookingId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ action })
+        });
+        showAlert('driverDashAlert', res.message, 'success');
+        await loadDashboard();
+    } catch (err) {
+        showAlert('driverDashAlert', err.message, 'error');
+        await loadDashboard();
+    }
+}
+
 async function arrivePickup(bookingId) {
     clearAlert('driverDashAlert');
     const gps = await getOptionalDriverGps();
@@ -387,6 +435,13 @@ async function updateAvailability() {
     if (!user) return;
     renderLayout(user, { activeNav: 'driver_dashboard', pageTitle: 'Driver Dashboard' });
     loadDashboard();
+    setInterval(() => {
+        const activeEl = document.activeElement;
+        if (activeEl && (activeEl.id === 'pickupOtpInput' || activeEl.id === 'completionOtpInput')) {
+            return;
+        }
+        loadDashboard();
+    }, 8000);
 })();
 </script>
 </body>

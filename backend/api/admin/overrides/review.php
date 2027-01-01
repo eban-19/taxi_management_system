@@ -114,17 +114,25 @@ try {
 
         $completedSql = $targetStatus === 'COMPLETED'
             ? 'UPDATE bookings SET booking_status = :status, completed_at = COALESCE(completed_at, NOW()) WHERE id = :id'
-            : 'UPDATE bookings SET booking_status = :status WHERE id = :id';
+            : 'UPDATE bookings SET booking_status = :status, cancelled_at = COALESCE(cancelled_at, NOW()) WHERE id = :id';
 
         $db->prepare($completedSql)->execute([
             'status' => $targetStatus,
             'id' => (int) $booking['id'],
         ]);
 
+        $db->prepare(
+            'UPDATE booking_verifications
+             SET invalidated_at = NOW(), otp_encrypted = NULL
+             WHERE booking_id = :booking_id
+               AND verified_at IS NULL
+               AND invalidated_at IS NULL'
+        )->execute(['booking_id' => (int) $booking['id']]);
+
         if ($booking['vehicle_id'] !== null) {
             $otherVeh = $db->prepare(
                 "SELECT COUNT(*) FROM bookings
-                 WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+                 WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
             );
             $otherVeh->execute(['vehicle_id' => $booking['vehicle_id'], 'id' => (int) $booking['id']]);
             if ((int) $otherVeh->fetchColumn() === 0) {
@@ -138,7 +146,7 @@ try {
         if ($booking['driver_id'] !== null) {
             $otherDrv = $db->prepare(
                 "SELECT COUNT(*) FROM bookings
-                 WHERE driver_id = :driver_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+                 WHERE driver_id = :driver_id AND id != :id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
             );
             $otherDrv->execute(['driver_id' => $booking['driver_id'], 'id' => (int) $booking['id']]);
             if ((int) $otherDrv->fetchColumn() === 0) {
