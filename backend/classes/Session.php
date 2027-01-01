@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/DbSessionHandler.php';
+
 class Session
 {
     public static function start(): void
@@ -9,11 +11,17 @@ class Session
         if (session_status() === PHP_SESSION_NONE) {
             ini_set('session.use_strict_mode', '1');
 
+            if (getenv('VERCEL') || getenv('USE_DB_SESSIONS') === '1') {
+                session_set_save_handler(new DbSessionHandler(), true);
+            }
+
+            $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
             session_set_cookie_params([
                 'lifetime' => 0,
                 'path' => '/',
-                'secure' => !empty($_SERVER['HTTPS'])
-                    && $_SERVER['HTTPS'] !== 'off',
+                'secure' => $isHttps,
                 'httponly' => true,
                 'samesite' => 'Lax',
             ]);

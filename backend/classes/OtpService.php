@@ -25,7 +25,12 @@ class OtpService
 
     private static function encryptionKey(): string
     {
-        $config = require __DIR__ . '/../config/database.php';
+        $appSecret = getenv('APP_SECRET');
+        if ($appSecret !== false && $appSecret !== '') {
+            return hash('sha256', 'taxi_otp_dev_delivery_key|' . $appSecret, true);
+        }
+
+        $config = Database::getConfig();
         $seed = ($config['database'] ?? 'taxi') . '|' . ($config['username'] ?? 'root') . '|' . ($config['password'] ?? '');
         return hash('sha256', 'taxi_otp_dev_delivery_key|' . $seed, true);
     }
