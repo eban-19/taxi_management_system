@@ -16,12 +16,36 @@ class DbSessionHandler implements SessionHandlerInterface
         return true;
     }
 
+    private static function ensureTable(PDO $db): void
+    {
+        $db->exec(
+            "CREATE TABLE IF NOT EXISTS `php_sessions` (
+              `id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+              `data` mediumblob NOT NULL,
+              `last_activity` int unsigned NOT NULL,
+              PRIMARY KEY (`id`),
+              KEY `idx_php_sessions_activity` (`last_activity`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
+
     public function read(string $id): string|false
     {
         $db = Database::getConnection();
-        $stmt = $db->prepare('SELECT data FROM php_sessions WHERE id = :id LIMIT 1');
-        $stmt->execute(['id' => $id]);
-        $data = $stmt->fetchColumn();
+        try {
+            $stmt = $db->prepare('SELECT data FROM php_sessions WHERE id = :id LIMIT 1');
+            $stmt->execute(['id' => $id]);
+            $data = $stmt->fetchColumn();
+        } catch (PDOException $e) {
+            if ($e->getCode() === '42S02') {
+                self::ensureTable($db);
+                $stmt = $db->prepare('SELECT data FROM php_sessions WHERE id = :id LIMIT 1');
+                $stmt->execute(['id' => $id]);
+                $data = $stmt->fetchColumn();
+            } else {
+                throw $e;
+            }
+        }
 
         return $data === false ? '' : (string) $data;
     }
