@@ -48,9 +48,15 @@ try {
     $db->beginTransaction();
 
     $stmt = $db->prepare(
-        'SELECT id, driver_id, vehicle_id, booking_status
-         FROM bookings
-         WHERE id = :id
+        'SELECT b.id, b.driver_id, b.vehicle_id, b.booking_status,
+                b.pickup_latitude, b.pickup_longitude,
+                b.destination_latitude, b.destination_longitude,
+                b.estimated_distance_km, b.base_fare_snapshot, b.price_per_km_snapshot,
+                b.estimated_fare,
+                ts.base_fare AS service_base_fare, ts.price_per_km AS service_price_per_km
+         FROM bookings b
+         INNER JOIN taxi_services ts ON b.taxi_service_id = ts.id
+         WHERE b.id = :id
          FOR UPDATE'
     );
     $stmt->execute(['id' => $bookingId]);
@@ -83,18 +89,74 @@ try {
         ], $verifyResult['status']);
     }
 
+    // Calculate final distance & final fare without overwriting estimated fare snapshots.
+    $startEventStmt = $db->prepare(
+        "SELECT latitude, longitude
+         FROM booking_trip_events
+         WHERE booking_id = :booking_id AND event_type = 'TRIP_STARTED'
+         ORDER BY id DESC LIMIT 1"
+    );
+    $startEventStmt->execute(['booking_id' => $bookingId]);
+    $startEvent = $startEventStmt->fetch();
+
+    $finalDistanceKm = null;
+    if (
+        $startEvent &&
+        $startEvent['latitude'] !== null &&
+        $startEvent['longitude'] !== null &&
+        $coords['lat'] !== null &&
+        $coords['lng'] !== null
+    ) {
+        $finalDistanceKm = GeoHelper::haversineKm(
+            (float) $startEvent['latitude'],
+            (float) $startEvent['longitude'],
+            $coords['lat'],
+            $coords['lng']
+        );
+    } elseif ($booking['estimated_distance_km'] !== null) {
+        $finalDistanceKm = round((float) $booking['estimated_distance_km'], 2);
+    } elseif (
+        $booking['pickup_latitude'] !== null &&
+        $booking['pickup_longitude'] !== null &&
+        $booking['destination_latitude'] !== null &&
+        $booking['destination_longitude'] !== null
+    ) {
+        $finalDistanceKm = GeoHelper::haversineKm(
+            (float) $booking['pickup_latitude'],
+            (float) $booking['pickup_longitude'],
+            (float) $booking['destination_latitude'],
+            (float) $booking['destination_longitude']
+        );
+    } else {
+        $finalDistanceKm = 0.00;
+    }
+
+    $baseFareSnapshot = $booking['base_fare_snapshot'] !== null
+        ? (float) $booking['base_fare_snapshot']
+        : (float) $booking['service_base_fare'];
+    $pricePerKmSnapshot = $booking['price_per_km_snapshot'] !== null
+        ? (float) $booking['price_per_km_snapshot']
+        : (float) $booking['service_price_per_km'];
+    $finalFare = round($baseFareSnapshot + ($finalDistanceKm * $pricePerKmSnapshot), 2);
+
     $db->prepare(
         "UPDATE bookings
          SET booking_status = 'COMPLETED',
+             final_distance_km = :final_distance_km,
+             final_fare = :final_fare,
              completion_verified_at = NOW(),
              completed_at = NOW()
          WHERE id = :id"
-    )->execute(['id' => $bookingId]);
+    )->execute([
+        'final_distance_km' => number_format($finalDistanceKm, 2, '.', ''),
+        'final_fare' => number_format($finalFare, 2, '.', ''),
+        'id' => $bookingId,
+    ]);
 
     if ($booking['vehicle_id'] !== null) {
         $otherVeh = $db->prepare(
             "SELECT COUNT(*) FROM bookings
-             WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+             WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
         );
         $otherVeh->execute(['vehicle_id' => $booking['vehicle_id'], 'id' => $bookingId]);
 
@@ -108,7 +170,7 @@ try {
 
     $otherDrv = $db->prepare(
         "SELECT COUNT(*) FROM bookings
-         WHERE driver_id = :driver_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+         WHERE driver_id = :driver_id AND id != :id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
     );
     $otherDrv->execute(['driver_id' => (int) $driver['id'], 'id' => $bookingId]);
 
@@ -148,6 +210,8 @@ try {
             'booking_id' => $bookingId,
             'previous_status' => 'IN_PROGRESS',
             'new_status' => 'COMPLETED',
+            'final_distance_km' => number_format($finalDistanceKm, 2, '.', ''),
+            'final_fare' => number_format($finalFare, 2, '.', ''),
         ]
     ]);
 } catch (Throwable $e) {

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Book a Taxi - Tourist Portal</title>
-    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=3">
+    <link rel="stylesheet" href="../assets/css/styles.css?v=3">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
@@ -15,7 +15,7 @@
                 <h1>Book a Taxi</h1>
                 <p class="page-subtitle">Discover nearby available taxis, select a service, pin pickup &amp; destination, and book.</p>
             </div>
-            <a href="/taxi_management_system/tourist/bookings.html" class="btn btn-secondary">View My Bookings</a>
+            <a href="../tourist/bookings.html" class="btn btn-secondary">View My Bookings</a>
         </div>
 
         <div id="bookingAlert" class="alert"></div>
@@ -63,12 +63,17 @@
                     </div>
 
                     <div class="stat-card" style="background: var(--bg);">
+                        <div class="stat-label">Selected Driver</div>
+                        <div id="selectedDriverBox" class="page-subtitle">No driver selected yet. Click a driver on the map or list below.</div>
+                    </div>
+
+                    <div class="stat-card" style="background: var(--bg);">
                         <div class="stat-label">Estimated Fare (Straight-Line Distance Estimate)</div>
                         <div class="stat-value" id="farePreview">$0.00</div>
                         <div class="page-subtitle" id="fareBreakdown">Select pickup and destination pins on the map to calculate distance.</div>
                     </div>
 
-                    <button type="submit" class="btn btn-primary" id="submitBookingBtn">Confirm Booking Request</button>
+                    <button type="submit" class="btn btn-primary" id="submitBookingBtn">Send Ride Request to Driver</button>
                 </form>
             </div>
 
@@ -82,20 +87,28 @@
                 </div>
                 <div id="nearbyStatusBanner" class="page-subtitle" style="margin-bottom: 0.65rem;">Requesting your location to find nearby available taxis...</div>
                 <div id="bookingMap" style="height: 320px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 0.75rem;"></div>
-                <p class="page-subtitle" id="coordsSummary" style="line-height: 1.6;">
+                <p class="page-subtitle" id="coordsSummary" style="line-height: 1.6; margin-bottom: 0.75rem;">
                     Click on the map to place pickup/destination pins, or drag markers to adjust.
                 </p>
+                <div style="border-top: 1px solid var(--border); padding-top: 0.75rem;">
+                    <h3 style="margin-bottom: 0.5rem;">Available Nearby Drivers</h3>
+                    <div id="nearbyDriversList" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 260px; overflow-y: auto;">
+                        <p class="page-subtitle">Pin your pickup location to see available drivers.</p>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/taxi_management_system/assets/js/config.js"></script>
-<script src="/taxi_management_system/assets/js/api.js?v=3"></script>
-<script src="/taxi_management_system/assets/js/auth.js"></script>
-<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script src="../assets/js/config.js"></script>
+<script src="../assets/js/api.js?v=3"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/navigation.js"></script>
 <script>
 const servicesMap = new Map();
+const nearbyDriversMap = new Map();
+let selectedDriverId = null;
 let map = null;
 let mapMode = 'pickup';
 let pickupMarker = null;
@@ -207,8 +220,72 @@ function placeMarker(type, lat, lng) {
         }
         destMarker.openPopup();
         reverseGeocodeAndFill('destination', lat, lng);
+        refreshNearbyTaxis();
     }
     updateSummaryAndFare();
+}
+
+function selectNearbyDriver(driverId) {
+    const driver = nearbyDriversMap.get(String(driverId));
+    const box = document.getElementById('selectedDriverBox');
+    if (!driver) {
+        selectedDriverId = null;
+        if (box) box.innerHTML = 'No driver selected yet. Click a driver on the map or list.';
+        renderNearbyDriversList();
+        return;
+    }
+
+    selectedDriverId = Number(driver.driver_id);
+    const vehicleDesc = [driver.brand, driver.model, driver.manufacture_year].filter(Boolean).join(' ');
+    if (box) {
+        box.innerHTML = `
+            <strong>${escapeHtml(driver.driver_name)}</strong> &bull; ${escapeHtml(driver.vehicle_type)} (${escapeHtml(driver.passenger_capacity)} pax)<br>
+            Vehicle: <strong>${escapeHtml(driver.plate_number)}</strong>${vehicleDesc ? ' (' + escapeHtml(vehicleDesc) + ')' : ''} &bull;
+            ${Number(driver.distance_km).toFixed(2)} km away
+        `;
+    }
+
+    // Ensure selected service is eligible for this driver's vehicle type.
+    const svcSelect = document.getElementById('taxi_service_id');
+    const currentSvcId = Number(svcSelect.value);
+    const eligibleIds = (driver.eligible_services || []).map(s => Number(s.id));
+    if (eligibleIds.length && !eligibleIds.includes(currentSvcId)) {
+        svcSelect.value = String(eligibleIds[0]);
+        updateSummaryAndFare();
+    }
+
+    renderNearbyDriversList();
+}
+
+function renderNearbyDriversList() {
+    const listEl = document.getElementById('nearbyDriversList');
+    if (!listEl) return;
+
+    const drivers = Array.from(nearbyDriversMap.values());
+    if (!drivers.length) {
+        listEl.innerHTML = '<p class="page-subtitle">No available drivers found in this radius.</p>';
+        return;
+    }
+
+    listEl.innerHTML = drivers.map(t => {
+        const isSelected = Number(t.driver_id) === Number(selectedDriverId);
+        const vehicleDesc = [t.brand, t.model].filter(Boolean).join(' ');
+        const fareText = t.estimated_fare !== null && t.estimated_fare !== undefined
+            ? `Est. $${Number(t.estimated_fare).toFixed(2)}`
+            : '';
+
+        return `
+            <div style="border: 1px solid ${isSelected ? 'var(--primary)' : 'var(--border)'}; background: ${isSelected ? '#eff6ff' : 'var(--bg)'}; border-radius: 8px; padding: 0.65rem 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;">
+                <div style="font-size: 0.88rem; line-height: 1.45;">
+                    <strong>${escapeHtml(t.driver_name)}</strong> &bull; ${escapeHtml(t.vehicle_type)} (${escapeHtml(t.passenger_capacity)} pax)<br>
+                    <span class="page-subtitle">${escapeHtml(t.plate_number)}${vehicleDesc ? ' &bull; ' + escapeHtml(vehicleDesc) : ''} &bull; ${Number(t.distance_km).toFixed(2)} km away${fareText ? ' &bull; ' + fareText : ''}</span>
+                </div>
+                <button type="button" class="btn btn-sm ${isSelected ? 'btn-success' : 'btn-primary'}" onclick="selectNearbyDriver(${Number(t.driver_id)})">
+                    ${isSelected ? 'Selected' : 'Select'}
+                </button>
+            </div>
+        `;
+    }).join('');
 }
 
 async function refreshNearbyTaxis() {
@@ -228,18 +305,25 @@ async function refreshNearbyTaxis() {
         radius_km: String(radiusKm)
     });
     if (serviceId) params.set('taxi_service_id', serviceId);
+    if (destCoords) {
+        params.set('dest_latitude', String(destCoords.lat));
+        params.set('dest_longitude', String(destCoords.lng));
+    }
 
     try {
         const res = await apiFetch(`/taxis/nearby.php?${params.toString()}`);
         const taxis = res.data.taxis || [];
         taxiMarkersLayer.clearLayers();
+        nearbyDriversMap.clear();
 
         if (!taxis.length) {
-            banner.textContent = `No eligible available taxis found within ${radiusKm} km for the selected service.`;
+            selectedDriverId = null;
+            selectNearbyDriver(null);
+            banner.textContent = `No eligible available drivers found within ${radiusKm} km for the selected service.`;
             return;
         }
 
-        banner.textContent = `Found ${taxis.length} available taxi(s) within ${radiusKm} km.`;
+        banner.textContent = `Found ${taxis.length} available driver(s) within ${radiusKm} km. Select a driver to request a ride.`;
 
         const taxiIcon = L.divIcon({
             className: 'taxi-map-pin',
@@ -249,7 +333,11 @@ async function refreshNearbyTaxis() {
         });
 
         taxis.forEach(t => {
+            nearbyDriversMap.set(String(t.driver_id), t);
             const details = [t.brand, t.model, t.manufacture_year].filter(Boolean).join(' ');
+            const fareLine = t.estimated_fare !== null && t.estimated_fare !== undefined
+                ? `<strong>Est. Fare:</strong> $${Number(t.estimated_fare).toFixed(2)}<br>`
+                : '';
             const popupHtml = `
                 <div style="font-size:13px;line-height:1.5;">
                     <strong>${escapeHtml(t.vehicle_type)}</strong> (${escapeHtml(t.passenger_capacity)} pax)<br>
@@ -257,11 +345,19 @@ async function refreshNearbyTaxis() {
                     <strong>Driver:</strong> ${escapeHtml(t.driver_name)}<br>
                     <strong>Service:</strong> ${escapeHtml(t.service_category)}<br>
                     <strong>Distance:</strong> ~${Number(t.distance_km).toFixed(2)} km<br>
-                    <strong>Status:</strong> ${escapeHtml(t.availability_status)}
+                    ${fareLine}
+                    <button type="button" class="btn btn-primary btn-sm" style="margin-top:6px;width:100%;" onclick="selectNearbyDriver(${Number(t.driver_id)})">Select Driver</button>
                 </div>
             `;
             L.marker([t.latitude, t.longitude], { icon: taxiIcon }).addTo(taxiMarkersLayer).bindPopup(popupHtml);
         });
+
+        if (selectedDriverId && nearbyDriversMap.has(String(selectedDriverId))) {
+            selectNearbyDriver(selectedDriverId);
+        } else {
+            selectedDriverId = null;
+            selectNearbyDriver(null);
+        }
     } catch (err) {
         banner.textContent = `Unable to load nearby taxis: ${err.message}`;
     }
@@ -345,9 +441,15 @@ function detectCustomerLocation() {
             return;
         }
 
+        if (!selectedDriverId) {
+            showAlert('bookingAlert', 'Please select an available driver from the map or nearby drivers list.', 'error');
+            return;
+        }
+
         const rawDt = document.getElementById('pickup_datetime').value;
         const payload = {
             taxi_service_id: Number(document.getElementById('taxi_service_id').value),
+            driver_id: Number(selectedDriverId),
             pickup_location: document.getElementById('pickup_location').value.trim(),
             pickup_latitude: Number(pickupCoords.lat.toFixed(7)),
             pickup_longitude: Number(pickupCoords.lng.toFixed(7)),

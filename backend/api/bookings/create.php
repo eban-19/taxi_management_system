@@ -34,6 +34,23 @@ if (!is_array($input)) {
 }
 
 $taxiServiceId = filter_var($input['taxi_service_id'] ?? null, FILTER_VALIDATE_INT);
+$driverIdParam = $input['driver_id'] ?? null;
+$driverId = null;
+if ($driverIdParam !== null && $driverIdParam !== '') {
+    $driverId = filter_var($driverIdParam, FILTER_VALIDATE_INT);
+    if (!$driverId || $driverId < 1) {
+        ApiResponse::send([
+            'success' => false,
+            'message' => 'A valid driver_id is required.'
+        ], 422);
+    }
+} elseif ($user['role'] === 'CUSTOMER') {
+    ApiResponse::send([
+        'success' => false,
+        'message' => 'Please select an available driver before submitting your ride request.'
+    ], 422);
+}
+
 $pickupLocation = $input['pickup_location'] ?? '';
 $destination = $input['destination'] ?? '';
 $pickupDatetimeRaw = $input['pickup_datetime'] ?? '';
@@ -226,16 +243,116 @@ try {
 
     $db->beginTransaction();
 
+    $assignedVehicleId = null;
+    if ($driverId !== null) {
+        $drvStmt = $db->prepare(
+            'SELECT d.id, d.user_id, d.vehicle_id, d.full_name, d.availability_status,
+                    d.verification_status, d.is_online, u.status AS user_status
+             FROM drivers d
+             INNER JOIN users u ON d.user_id = u.id
+             WHERE d.id = :id
+             FOR UPDATE'
+        );
+        $drvStmt->execute(['id' => $driverId]);
+        $selectedDriver = $drvStmt->fetch();
+
+        if (!$selectedDriver) {
+            $db->rollBack();
+            ApiResponse::send(['success' => false, 'message' => 'Selected driver not found.'], 404);
+        }
+
+        if ($selectedDriver['user_status'] !== 'ACTIVE' || $selectedDriver['verification_status'] !== 'APPROVED') {
+            $db->rollBack();
+            ApiResponse::send(['success' => false, 'message' => 'Selected driver is not verified or active.'], 409);
+        }
+
+        if (!(bool) $selectedDriver['is_online'] || $selectedDriver['availability_status'] !== 'AVAILABLE') {
+            $db->rollBack();
+            ApiResponse::send(['success' => false, 'message' => 'Selected driver is currently offline or busy.'], 409);
+        }
+
+        if ($selectedDriver['vehicle_id'] === null) {
+            $db->rollBack();
+            ApiResponse::send(['success' => false, 'message' => 'Selected driver does not have an assigned vehicle.'], 409);
+        }
+
+        $vehStmt = $db->prepare(
+            'SELECT v.id, v.vehicle_type_id, v.availability_status, vt.type_name, vt.passenger_capacity
+             FROM vehicles v
+             INNER JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
+             WHERE v.id = :id
+             FOR UPDATE'
+        );
+        $vehStmt->execute(['id' => (int) $selectedDriver['vehicle_id']]);
+        $selectedVehicle = $vehStmt->fetch();
+
+        if (!$selectedVehicle || $selectedVehicle['availability_status'] !== 'AVAILABLE') {
+            $db->rollBack();
+            ApiResponse::send(['success' => false, 'message' => 'Selected driver\'s vehicle is not available.'], 409);
+        }
+
+        $eligStmt = $db->prepare(
+            'SELECT 1 FROM service_vehicle_types
+             WHERE service_id = :service_id AND vehicle_type_id = :vehicle_type_id
+             LIMIT 1'
+        );
+        $eligStmt->execute([
+            'service_id' => $taxiServiceId,
+            'vehicle_type_id' => (int) $selectedVehicle['vehicle_type_id'],
+        ]);
+        if (!$eligStmt->fetchColumn()) {
+            $db->rollBack();
+            ApiResponse::send([
+                'success' => false,
+                'message' => "Selected driver's vehicle type ('{$selectedVehicle['type_name']}') is not eligible for this taxi service."
+            ], 422);
+        }
+
+        if ($passengerCount > (int) $selectedVehicle['passenger_capacity']) {
+            $db->rollBack();
+            ApiResponse::send([
+                'success' => false,
+                'message' => "Passenger count ($passengerCount) exceeds selected vehicle's capacity ({$selectedVehicle['passenger_capacity']})."
+            ], 422);
+        }
+
+        $conflictStmt = $db->prepare(
+            "SELECT booking_reference FROM bookings
+             WHERE driver_id = :driver_id
+               AND (
+                   booking_status = 'IN_PROGRESS'
+                   OR (
+                       booking_status = 'CONFIRMED'
+                       AND ABS(TIMESTAMPDIFF(MINUTE, pickup_datetime, :pickup_datetime)) < 120
+                   )
+               )
+             LIMIT 1"
+        );
+        $conflictStmt->execute([
+            'driver_id' => $driverId,
+            'pickup_datetime' => $pickupDt->format('Y-m-d H:i:s'),
+        ]);
+        if ($conflict = $conflictStmt->fetch()) {
+            $db->rollBack();
+            ApiResponse::send([
+                'success' => false,
+                'message' => "Selected driver already has an active or conflicting ride ({$conflict['booking_reference']})."
+            ], 409);
+        }
+
+        $assignedVehicleId = (int) $selectedVehicle['id'];
+    }
+
     $insertStmt = $db->prepare(
         "INSERT INTO bookings
-            (booking_reference, customer_id, taxi_service_id,
+            (booking_reference, customer_id, taxi_service_id, vehicle_id, driver_id,
              pickup_location, pickup_latitude, pickup_longitude,
              destination, destination_latitude, destination_longitude,
              pickup_datetime, passenger_count,
              estimated_distance_km, base_fare_snapshot, price_per_km_snapshot,
              estimated_fare, booking_status)
          VALUES
-            (:booking_reference, :customer_id, :taxi_service_id,
+            (:booking_reference, :customer_id, :taxi_service_id, :vehicle_id, :driver_id,
              :pickup_location, :pickup_latitude, :pickup_longitude,
              :destination, :destination_latitude, :destination_longitude,
              :pickup_datetime, :passenger_count,
@@ -247,6 +364,8 @@ try {
         'booking_reference' => $bookingReference,
         'customer_id' => $customerId,
         'taxi_service_id' => $taxiServiceId,
+        'vehicle_id' => $assignedVehicleId,
+        'driver_id' => $driverId,
         'pickup_location' => $pickupLocation,
         'pickup_latitude' => $pickupCoords['lat'],
         'pickup_longitude' => $pickupCoords['lng'],
@@ -263,16 +382,18 @@ try {
 
     $bookingId = (int) $db->lastInsertId();
 
+    $historyReason = $driverId !== null ? 'Direct ride request sent to driver' : 'Booking created';
     $historyStmt = $db->prepare(
         "INSERT INTO booking_status_history
             (booking_id, previous_status, new_status, changed_by, changed_role, action_type, reason)
          VALUES
-            (:booking_id, NULL, 'PENDING', :changed_by, :changed_role, 'NORMAL', 'Booking created')"
+            (:booking_id, NULL, 'PENDING', :changed_by, :changed_role, 'NORMAL', :reason)"
     );
     $historyStmt->execute([
         'booking_id' => $bookingId,
         'changed_by' => (int) $user['id'],
         'changed_role' => $user['role'],
+        'reason' => $historyReason,
     ]);
 
     $db->commit();
@@ -280,6 +401,7 @@ try {
     $fetchStmt = $db->prepare(
         'SELECT
             b.id, b.booking_reference, b.customer_id, b.taxi_service_id, ts.service_name,
+            b.vehicle_id, v.plate_number, b.driver_id, d.full_name AS driver_name,
             b.pickup_location, b.pickup_latitude, b.pickup_longitude,
             b.destination, b.destination_latitude, b.destination_longitude,
             b.pickup_datetime, b.passenger_count,
@@ -287,6 +409,8 @@ try {
             b.estimated_fare, b.booking_status, b.created_at
          FROM bookings b
          INNER JOIN taxi_services ts ON b.taxi_service_id = ts.id
+         LEFT JOIN vehicles v ON b.vehicle_id = v.id
+         LEFT JOIN drivers d ON b.driver_id = d.id
          WHERE b.id = :id
          LIMIT 1'
     );
@@ -294,7 +418,9 @@ try {
 
     ApiResponse::send([
         'success' => true,
-        'message' => 'Booking created successfully.',
+        'message' => $driverId !== null
+            ? 'Ride request sent to driver. Waiting for driver acceptance.'
+            : 'Booking created successfully.',
         'data' => [
             'booking' => $fetchStmt->fetch()
         ]

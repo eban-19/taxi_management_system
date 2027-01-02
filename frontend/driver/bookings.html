@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Assigned Bookings - Driver</title>
-    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=3">
+    <link rel="stylesheet" href="../assets/css/styles.css?v=3">
 </head>
 <body>
 <div id="appRoot">
@@ -50,10 +50,10 @@
         </div>
     </div>
 </div>
-<script src="/taxi_management_system/assets/js/config.js"></script>
-<script src="/taxi_management_system/assets/js/api.js?v=3"></script>
-<script src="/taxi_management_system/assets/js/auth.js"></script>
-<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script src="../assets/js/config.js"></script>
+<script src="../assets/js/api.js?v=3"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/navigation.js"></script>
 <script>
 function getOptionalDriverGps() {
     return new Promise((resolve) => {
@@ -91,7 +91,14 @@ async function loadBookings(page = 1) {
             const destNav = buildNavUrl(b.destination_latitude, b.destination_longitude, b.destination);
 
             let actionHtml = '<span class="page-subtitle">Completed / Closed</span>';
-            if (b.booking_status === 'CONFIRMED') {
+            if (b.booking_status === 'PENDING') {
+                actionHtml = `
+                    <div class="actions-cell">
+                        <button type="button" class="btn btn-success btn-sm" onclick="respondBooking(${Number(b.id)}, 'ACCEPT')">Accept</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="respondBooking(${Number(b.id)}, 'REJECT')">Reject</button>
+                    </div>
+                `;
+            } else if (b.booking_status === 'CONFIRMED') {
                 actionHtml = `
                     <div style="display: flex; flex-direction: column; gap: 0.4rem;">
                         <button type="button" class="btn btn-primary btn-sm" onclick="arrivePickup(${Number(b.id)})">Arrived at Pickup</button>
@@ -127,6 +134,7 @@ async function loadBookings(page = 1) {
                         ${statusBadge(b.booking_status)}
                         ${b.started_at ? `<br><span class="page-subtitle">Started: ${escapeHtml(b.started_at)}</span>` : ''}
                         ${b.completed_at ? `<br><span class="page-subtitle">Ended: ${escapeHtml(b.completed_at)}</span>` : ''}
+                        ${b.final_fare !== null && b.final_fare !== undefined ? `<br><span class="page-subtitle">Final Fare: $${Number(b.final_fare).toFixed(2)}</span>` : ''}
                     </td>
                     <td>${actionHtml}</td>
                 </tr>
@@ -141,6 +149,17 @@ async function loadBookings(page = 1) {
                 <button type="button" class="btn btn-secondary btn-sm" ${pagination.current_page >= totalPages ? 'disabled' : ''} onclick="loadBookings(${pagination.current_page + 1})">Next</button>
             </div>
         `;
+    } catch (err) {
+        showAlert('driverBookingsAlert', err.message, 'error');
+    }
+}
+
+async function respondBooking(id, action) {
+    clearAlert('driverBookingsAlert');
+    try {
+        const res = await apiFetch(`/driver/respond-booking.php?id=${id}`, { method: 'PATCH', body: JSON.stringify({ action }) });
+        showAlert('driverBookingsAlert', res.message, 'success');
+        loadBookings(1);
     } catch (err) {
         showAlert('driverBookingsAlert', err.message, 'error');
     }

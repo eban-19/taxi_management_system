@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+ini_set('display_errors', '0');
+
 /**
  * Public front controller for the Taxi Management System REST API.
  * Dispatches /api/... requests to backend/api/... while keeping classes/, config/,

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage Bookings - Admin</title>
-    <link rel="stylesheet" href="/taxi_management_system/assets/css/styles.css?v=3">
+    <link rel="stylesheet" href="../assets/css/styles.css?v=3">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
@@ -12,8 +12,8 @@
     <div id="pageContent">
         <div class="page-header">
             <div>
-                <h1 id="pageHeading">Booking Management</h1>
-                <p class="page-subtitle" id="pageSub">Assign eligible vehicles and approved drivers, confirm/reject bookings, and monitor trips.</p>
+                <h1 id="pageHeading">Ride Monitoring</h1>
+                <p class="page-subtitle" id="pageSub">Monitor direct customer-to-driver rides, fares, and trip audit trails.</p>
             </div>
             <div id="headerActions"></div>
         </div>
@@ -42,34 +42,12 @@
             <div class="table-wrap">
                 <table>
                     <thead>
-                        <tr><th>Reference</th><th>Customer</th><th>Service</th><th>Pickup &rarr; Dest</th><th>Pickup Time</th><th>Pax / Fare</th><th>Assigned</th><th>Status</th><th>Actions</th></tr>
+                        <tr><th>Reference</th><th>Customer</th><th>Service</th><th>Driver &amp; Vehicle</th><th>Pickup &rarr; Dest</th><th>Pickup Time</th><th>Fare (Est. / Final)</th><th>Status</th><th>Actions</th></tr>
                     </thead>
                     <tbody id="bookingsBody"></tbody>
                 </table>
             </div>
             <div class="pagination" id="paginationBar"></div>
-        </div>
-
-        <!-- Assign Vehicle & Driver Modal -->
-        <div id="assignModal" class="modal-backdrop">
-            <div class="modal">
-                <div class="modal-header">
-                    <h2 id="assignTitle">Assign Vehicle &amp; Driver</h2>
-                    <button type="button" class="modal-close" onclick="closeModal('assignModal')">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <div id="assignContext" class="page-subtitle" style="margin-bottom: 0.9rem;"></div>
-                    <form id="assignForm" class="form-grid">
-                        <input type="hidden" id="assign_booking_id">
-                        <div class="form-group"><label for="assign_vehicle_id">Eligible Available Vehicle</label><select id="assign_vehicle_id" required></select></div>
-                        <div class="form-group"><label for="assign_driver_id">Approved Driver</label><select id="assign_driver_id" required></select></div>
-                        <div class="actions-cell">
-                            <button type="submit" class="btn btn-primary" id="assignSubmitBtn">Assign Resources</button>
-                            <button type="button" class="btn btn-secondary" onclick="closeModal('assignModal')">Cancel</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
         </div>
 
         <!-- Request Override Modal -->
@@ -132,13 +110,13 @@
     </div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/taxi_management_system/assets/js/config.js"></script>
-<script src="/taxi_management_system/assets/js/api.js?v=3"></script>
-<script src="/taxi_management_system/assets/js/auth.js"></script>
-<script src="/taxi_management_system/assets/js/navigation.js"></script>
+<script src="../assets/js/config.js"></script>
+<script src="../assets/js/api.js?v=3"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/navigation.js"></script>
 <script>
 const managerTransitionsMap = {
-    PENDING: ['CONFIRMED', 'REJECTED', 'CANCELLED'],
+    PENDING: ['REJECTED', 'CANCELLED'],
     CONFIRMED: ['CANCELLED', 'REJECTED'],
     IN_PROGRESS: ['CANCELLED'],
     COMPLETED: [],
@@ -162,56 +140,6 @@ async function loadFilterOptions() {
             '<option value="">All Drivers</option>' +
             (drvRes.data.drivers || []).map(d => `<option value="${Number(d.id)}">${escapeHtml(d.full_name)}</option>`).join('');
     } catch (_) {}
-}
-
-async function openAssignModal(booking) {
-    clearAlert('bookingsAlert');
-    try {
-        const [svcRes, vehRes, drvRes] = await Promise.all([
-            apiFetch(`/services/show.php?id=${Number(booking.taxi_service_id)}`),
-            apiFetch('/vehicles/index.php?limit=100'),
-            apiFetch('/drivers/index.php?limit=100')
-        ]);
-
-        const service = svcRes.data.service;
-        const eligibleTypeIds = new Set((service.eligible_vehicle_types || []).map(vt => Number(vt.id)));
-        const eligibleNames = (service.eligible_vehicle_types || []).map(vt => vt.type_name).join(', ') || 'None';
-
-        const vehicles = (vehRes.data.vehicles || []).filter(v =>
-            v.availability_status === 'AVAILABLE' &&
-            eligibleTypeIds.has(Number(v.vehicle_type_id)) &&
-            Number(v.passenger_capacity) >= Number(booking.passenger_count)
-        );
-        const drivers = (drvRes.data.drivers || []).filter(d =>
-            d.availability_status !== 'INACTIVE' && d.verification_status === 'APPROVED'
-        );
-
-        document.getElementById('assign_booking_id').value = booking.id;
-        document.getElementById('assignTitle').textContent = `Assign Resources for ${booking.booking_reference}`;
-        document.getElementById('assignContext').innerHTML =
-            `Service: <strong>${escapeHtml(service.service_name)}</strong> | Passengers: <strong>${Number(booking.passenger_count)}</strong> | Eligible Types: <strong>${escapeHtml(eligibleNames)}</strong>`;
-
-        const vehSel = document.getElementById('assign_vehicle_id');
-        const drvSel = document.getElementById('assign_driver_id');
-        const submitBtn = document.getElementById('assignSubmitBtn');
-
-        vehSel.innerHTML = vehicles.length ? vehicles.map(v => `
-            <option value="${Number(v.id)}" ${Number(booking.vehicle_id) === Number(v.id) ? 'selected' : ''}>
-                ${escapeHtml(v.plate_number)} - ${escapeHtml(v.type_name)} (${escapeHtml(v.passenger_capacity)} pax)
-            </option>
-        `).join('') : '<option value="">No eligible available vehicles</option>';
-
-        drvSel.innerHTML = drivers.length ? drivers.map(d => `
-            <option value="${Number(d.id)}" ${Number(booking.driver_id) === Number(d.id) ? 'selected' : ''}>
-                ${escapeHtml(d.full_name)} (${escapeHtml(d.phone)}) [${escapeHtml(d.availability_status)}]
-            </option>
-        `).join('') : '<option value="">No approved available drivers</option>';
-
-        submitBtn.disabled = !vehicles.length || !drivers.length;
-        openModal('assignModal');
-    } catch (err) {
-        showAlert('bookingsAlert', err.message, 'error');
-    }
 }
 
 function openOverrideModal(booking) {
@@ -245,27 +173,35 @@ async function loadBookings(page = 1) {
         document.getElementById('bookingsBody').innerHTML = bookings.length ? bookings.map(b => {
             const nextStatuses = managerTransitionsMap[b.booking_status] || [];
             const canOverride = ['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(b.booking_status);
+            const driverVehicleHtml = b.driver_name
+                ? `<strong>${escapeHtml(b.driver_name)}</strong><br><span class="page-subtitle">${escapeHtml(b.plate_number || 'No vehicle')}${b.vehicle_type ? ' (' + escapeHtml(b.vehicle_type) + ')' : ''}</span>`
+                : '<span class="page-subtitle">Unassigned</span>';
+            const fareHtml = `
+                <div>${escapeHtml(b.passenger_count)} pax &bull; Est: $${Number(b.estimated_fare).toFixed(2)}</div>
+                ${b.final_fare !== null && b.final_fare !== undefined ? `<div class="page-subtitle"><strong>Final: $${Number(b.final_fare).toFixed(2)}</strong></div>` : ''}
+            `;
+            const statusExtra = b.booking_status === 'PENDING'
+                ? '<br><span class="page-subtitle">Awaiting driver</span>'
+                : '';
+
             return `
                 <tr>
                     <td><strong>${escapeHtml(b.booking_reference)}</strong></td>
                     <td>${escapeHtml(b.customer_name)}<br><span class="page-subtitle">${escapeHtml(b.customer_phone || '')}</span></td>
                     <td>${escapeHtml(b.service_name)}</td>
+                    <td>${driverVehicleHtml}</td>
                     <td>${escapeHtml(b.pickup_location)} &rarr; ${escapeHtml(b.destination)}</td>
                     <td>${escapeHtml(b.pickup_datetime)}</td>
-                    <td>${escapeHtml(b.passenger_count)} pax<br>$${Number(b.estimated_fare).toFixed(2)}</td>
-                    <td>${b.plate_number ? `${escapeHtml(b.plate_number)}<br>${escapeHtml(b.driver_name || '')}` : '<span class="page-subtitle">Unassigned</span>'}</td>
-                    <td>${statusBadge(b.booking_status)}</td>
+                    <td>${fareHtml}</td>
+                    <td>${statusBadge(b.booking_status)}${statusExtra}</td>
                     <td>
                         <div class="dropdown">
                             <button type="button" class="dropdown-toggle" onclick="toggleActionMenu(this, event)">Actions &#9662;</button>
                             <div class="dropdown-menu">
                                 <button type="button" class="dropdown-item" onclick="viewHistory(${Number(b.id)})">View Details &amp; Audit</button>
-                                ${isManager && ['PENDING', 'CONFIRMED'].includes(b.booking_status)
-                                    ? `<button type="button" class="dropdown-item" onclick='openAssignModal(${JSON.stringify(b)})'>Assign Vehicle &amp; Driver</button>`
-                                    : ''}
                                 ${isManager ? nextStatuses.map(ns => `
-                                    <button type="button" class="dropdown-item ${['REJECTED', 'CANCELLED'].includes(ns) ? 'danger' : 'success'}"
-                                        onclick="updateBookingStatus(${Number(b.id)}, '${ns}')">${escapeHtml(ns)}</button>
+                                    <button type="button" class="dropdown-item danger"
+                                        onclick="updateBookingStatus(${Number(b.id)}, '${ns}')">Force ${escapeHtml(ns)}</button>
                                 `).join('') : ''}
                                 ${isManager && canOverride
                                     ? `<button type="button" class="dropdown-item" onclick='openOverrideModal(${JSON.stringify(b)})'>Request Override</button>`
@@ -311,8 +247,10 @@ async function viewHistory(id) {
             <p style="font-size: 0.92rem; line-height: 1.7;">
                 <strong>Customer:</strong> ${escapeHtml(booking.customer_name)} (${escapeHtml(booking.customer_phone || '-')}) |
                 <strong>Service:</strong> ${escapeHtml(booking.service_name)} |
+                <strong>Driver:</strong> ${escapeHtml(booking.driver_name ? `${booking.driver_name} (${booking.plate_number || 'No vehicle'})` : 'Unassigned')}<br>
                 <strong>Est. Fare:</strong> $${Number(booking.estimated_fare).toFixed(2)}
-                ${booking.estimated_distance_km ? `(${escapeHtml(booking.estimated_distance_km)} km)` : ''}<br>
+                ${booking.estimated_distance_km ? `(${escapeHtml(booking.estimated_distance_km)} km)` : ''}
+                ${booking.final_fare !== null && booking.final_fare !== undefined ? ` | <strong>Final Fare:</strong> $${Number(booking.final_fare).toFixed(2)} (${escapeHtml(booking.final_distance_km || '0.00')} km)` : ''}<br>
                 <strong>Eligible Vehicle Types:</strong> ${escapeHtml((eligible_vehicle_types || []).map(v => v.type_name).join(', ') || 'None')}<br>
                 <strong>Pickup:</strong> ${escapeHtml(booking.pickup_location)}
                 ${booking.pickup_latitude ? `(${escapeHtml(booking.pickup_latitude)}, ${escapeHtml(booking.pickup_longitude)})` : ''}<br>
@@ -390,35 +328,16 @@ async function viewHistory(id) {
     renderLayout(user, { activeNav: 'bookings', pageTitle: isManager ? 'Booking Management' : 'Bookings (Monitoring)' });
 
     if (isManager) {
+        document.getElementById('pageHeading').textContent = 'Ride Monitoring & Exceptions';
+        document.getElementById('pageSub').textContent = 'Monitor customer-selected direct rides. Routine assignment/confirmation is handled by Customers and Drivers; exceptional cancellations and override requests remain available.';
         document.getElementById('headerActions').innerHTML =
             `<a href="${APP_CONFIG.BASE_PATH}/admin/overrides.html" class="btn btn-secondary btn-sm">My Override Requests</a>`;
     } else {
         document.getElementById('pageHeading').textContent = 'Bookings (Read-Only Monitoring)';
-        document.getElementById('pageSub').textContent = 'Inspect booking statuses, GPS trip events, and audit trails. Operational changes are handled by Managers.';
+        document.getElementById('pageSub').textContent = 'Inspect direct ride statuses, fares, GPS trip events, and audit trails.';
         document.getElementById('headerActions').innerHTML =
             `<a href="${APP_CONFIG.BASE_PATH}/admin/overrides.html" class="btn btn-primary btn-sm">Review Override Requests</a>`;
     }
-
-    document.getElementById('assignForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        clearAlert('bookingsAlert');
-        const id = document.getElementById('assign_booking_id').value;
-
-        try {
-            await apiFetch(`/bookings/assign.php?id=${id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({
-                    vehicle_id: Number(document.getElementById('assign_vehicle_id').value),
-                    driver_id: Number(document.getElementById('assign_driver_id').value)
-                })
-            });
-            closeModal('assignModal');
-            showAlert('bookingsAlert', 'Vehicle and driver assigned successfully.', 'success');
-            loadBookings(1);
-        } catch (err) {
-            showAlert('bookingsAlert', err.message, 'error');
-        }
-    });
 
     document.getElementById('overrideForm').addEventListener('submit', async (e) => {
         e.preventDefault();

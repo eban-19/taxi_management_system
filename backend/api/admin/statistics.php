@@ -77,7 +77,7 @@ try {
     }
 
     $completedRevenue = (float) $db->query(
-        "SELECT COALESCE(SUM(estimated_fare), 0.00)
+        "SELECT COALESCE(SUM(COALESCE(final_fare, estimated_fare)), 0.00)
          FROM bookings
          WHERE booking_status = 'COMPLETED'"
     )->fetchColumn();
@@ -91,6 +91,7 @@ try {
             (SELECT COUNT(*) FROM vehicles WHERE availability_status = 'AVAILABLE') AS available_vehicles,
             (SELECT COUNT(*) FROM vehicles WHERE availability_status = 'MAINTENANCE') AS maintenance_vehicles,
             (SELECT COUNT(*) FROM drivers) AS total_drivers,
+            (SELECT COUNT(*) FROM drivers WHERE is_online = 1 AND verification_status = 'APPROVED') AS online_drivers,
             (SELECT COUNT(*) FROM drivers WHERE availability_status = 'AVAILABLE' AND verification_status = 'APPROVED') AS available_drivers,
             (SELECT COUNT(*) FROM drivers WHERE availability_status = 'BUSY') AS busy_drivers,
             (SELECT COUNT(*) FROM drivers WHERE verification_status = 'PENDING') AS pending_driver_applications,
@@ -121,6 +122,7 @@ try {
                 'available_vehicles' => (int) $fleetSummary['available_vehicles'],
                 'maintenance_vehicles' => (int) $fleetSummary['maintenance_vehicles'],
                 'total_drivers' => (int) $fleetSummary['total_drivers'],
+                'online_drivers' => (int) $fleetSummary['online_drivers'],
                 'available_drivers' => (int) $fleetSummary['available_drivers'],
                 'busy_drivers' => (int) $fleetSummary['busy_drivers'],
                 'pending_driver_applications' => (int) $fleetSummary['pending_driver_applications'],

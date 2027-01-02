@@ -44,11 +44,18 @@ if (!is_array($input)) {
 $newStatus = strtoupper(trim((string) ($input['status'] ?? '')));
 $reason = isset($input['reason']) && is_string($input['reason']) ? trim($input['reason']) : null;
 
-// Managers and Admins can confirm, reject, or cancel bookings through normal transitions.
-// IN_PROGRESS and COMPLETED are controlled exclusively by Driver OTP verification (or Admin-approved override).
-$allowedStatuses = ['CONFIRMED', 'REJECTED', 'CANCELLED'];
+// Managers can only perform exceptional REJECTED or CANCELLED transitions.
+// CONFIRMED is controlled by Driver acceptance; IN_PROGRESS and COMPLETED by Driver OTP verification (or Admin override).
+$allowedStatuses = ['REJECTED', 'CANCELLED'];
 
 if (!in_array($newStatus, $allowedStatuses, true)) {
+    if ($newStatus === 'CONFIRMED') {
+        ApiResponse::send([
+            'success' => false,
+            'message' => 'Manual booking confirmation is disabled. Only the customer-selected driver can accept a ride request.'
+        ], 403);
+    }
+
     if (in_array($newStatus, ['IN_PROGRESS', 'COMPLETED'], true)) {
         ApiResponse::send([
             'success' => false,
@@ -63,7 +70,7 @@ if (!in_array($newStatus, $allowedStatuses, true)) {
 }
 
 $validTransitions = [
-    'PENDING' => ['CONFIRMED', 'REJECTED', 'CANCELLED'],
+    'PENDING' => ['REJECTED', 'CANCELLED'],
     'CONFIRMED' => ['CANCELLED', 'REJECTED'],
     'IN_PROGRESS' => ['CANCELLED'],
     'COMPLETED' => [],
@@ -198,10 +205,18 @@ try {
     }
 
     if (in_array($newStatus, ['CANCELLED', 'REJECTED'], true)) {
+        $db->prepare(
+            'UPDATE booking_verifications
+             SET invalidated_at = NOW(), otp_encrypted = NULL
+             WHERE booking_id = :booking_id
+               AND verified_at IS NULL
+               AND invalidated_at IS NULL'
+        )->execute(['booking_id' => $bookingId]);
+
         if ($booking['vehicle_id'] !== null) {
             $otherVeh = $db->prepare(
                 "SELECT COUNT(*) FROM bookings
-                 WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+                 WHERE vehicle_id = :vehicle_id AND id != :id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
             );
             $otherVeh->execute(['vehicle_id' => $booking['vehicle_id'], 'id' => $bookingId]);
 
@@ -216,7 +231,7 @@ try {
         if ($booking['driver_id'] !== null) {
             $otherDrv = $db->prepare(
                 "SELECT COUNT(*) FROM bookings
-                 WHERE driver_id = :driver_id AND id != :id AND booking_status = 'IN_PROGRESS'"
+                 WHERE driver_id = :driver_id AND id != :id AND booking_status IN ('CONFIRMED', 'IN_PROGRESS')"
             );
             $otherDrv->execute(['driver_id' => $booking['driver_id'], 'id' => $bookingId]);
 
@@ -229,13 +244,25 @@ try {
         }
     }
 
-    $updateStmt = $db->prepare(
-        'UPDATE bookings SET booking_status = :status WHERE id = :id'
-    );
-    $updateStmt->execute([
-        'status' => $newStatus,
-        'id' => $bookingId,
-    ]);
+    if ($newStatus === 'CANCELLED') {
+        $updateStmt = $db->prepare(
+            "UPDATE bookings SET booking_status = 'CANCELLED', cancelled_at = NOW() WHERE id = :id"
+        );
+        $updateStmt->execute(['id' => $bookingId]);
+    } elseif ($newStatus === 'REJECTED') {
+        $updateStmt = $db->prepare(
+            "UPDATE bookings SET booking_status = 'REJECTED', rejected_at = NOW() WHERE id = :id"
+        );
+        $updateStmt->execute(['id' => $bookingId]);
+    } else {
+        $updateStmt = $db->prepare(
+            'UPDATE bookings SET booking_status = :status, accepted_at = COALESCE(accepted_at, NOW()) WHERE id = :id'
+        );
+        $updateStmt->execute([
+            'status' => $newStatus,
+            'id' => $bookingId,
+        ]);
+    }
 
     $historyStmt = $db->prepare(
         "INSERT INTO booking_status_history

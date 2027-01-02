@@ -4,14 +4,33 @@ declare(strict_types=1);
 
 class OtpService
 {
+    // DEVELOPMENT-ONLY: Set DEV_FIXED_OTP_ENABLED to false in production
+    // to generate cryptographically random 6-digit OTPs and integrate SMS/email delivery.
+    public const DEV_FIXED_OTP_ENABLED = true;
+    public const DEV_FIXED_OTP = '123456';
+
     public const OTP_EXPIRY_MINUTES = 10;
     public const MAX_ATTEMPTS = 5;
     public const RATE_LIMIT_SECONDS = 30;
     public const MAX_ISSUES_PER_HOUR = 5;
 
+    private static function generateOtpCode(): string
+    {
+        if (self::DEV_FIXED_OTP_ENABLED) {
+            return self::DEV_FIXED_OTP;
+        }
+
+        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    }
+
     private static function encryptionKey(): string
     {
-        $config = require __DIR__ . '/../config/database.php';
+        $appSecret = getenv('APP_SECRET');
+        if ($appSecret !== false && $appSecret !== '') {
+            return hash('sha256', 'taxi_otp_dev_delivery_key|' . $appSecret, true);
+        }
+
+        $config = Database::getConfig();
         $seed = ($config['database'] ?? 'taxi') . '|' . ($config['username'] ?? 'root') . '|' . ($config['password'] ?? '');
         return hash('sha256', 'taxi_otp_dev_delivery_key|' . $seed, true);
     }
@@ -98,7 +117,7 @@ class OtpService
                AND invalidated_at IS NULL'
         )->execute(['booking_id' => $bookingId, 'type' => $type]);
 
-        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $otp = self::generateOtpCode();
         $otpHash = password_hash($otp, PASSWORD_DEFAULT);
         $otpEncrypted = self::encryptForDevDelivery($otp);
         $expiresAt = date('Y-m-d H:i:s', time() + (self::OTP_EXPIRY_MINUTES * 60));

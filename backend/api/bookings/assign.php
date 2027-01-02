@@ -16,6 +16,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'PATCH') {
 
 $user = Auth::requireRole(['MANAGER']);
 
+// Routine manual driver/vehicle assignment is disabled in direct ride-hailing mode.
+ApiResponse::send([
+    'success' => false,
+    'message' => 'Manual driver and vehicle assignment is disabled. Customers select drivers directly when requesting a ride.'
+], 403);
+
 if (!Csrf::validate()) {
     ApiResponse::send([
         'success' => false,
