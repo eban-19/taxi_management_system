@@ -33,9 +33,12 @@ try {
             b.id,
             b.booking_reference,
             b.customer_id,
-            cu.full_name AS customer_name,
+            b.api_consumer_id,
+            ac.consumer_code AS external_group_code,
+            b.external_customer_id,
+            COALESCE(cu.full_name, b.external_customer_name, \'External Tourist\') AS customer_name,
             cu.email AS customer_email,
-            cu.phone AS customer_phone,
+            COALESCE(cu.phone, b.external_customer_phone) AS customer_phone,
             b.taxi_service_id,
             ts.service_name,
             ts.base_fare,
@@ -76,7 +79,8 @@ try {
             b.created_at,
             b.updated_at
          FROM bookings b
-         INNER JOIN users cu ON b.customer_id = cu.id
+         LEFT JOIN users cu ON b.customer_id = cu.id
+         LEFT JOIN api_consumers ac ON b.api_consumer_id = ac.id
          INNER JOIN taxi_services ts ON b.taxi_service_id = ts.id
          LEFT JOIN vehicles v ON b.vehicle_id = v.id
          LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
