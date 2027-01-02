@@ -43,6 +43,7 @@ if ($search !== '') {
         OR b.pickup_location LIKE :search_pickup
         OR b.destination LIKE :search_dest
         OR cu.full_name LIKE :search_customer
+        OR b.external_customer_name LIKE :search_ext_customer
         OR ts.service_name LIKE :search_service
     )';
 
@@ -51,6 +52,7 @@ if ($search !== '') {
     $params['search_pickup'] = $searchValue;
     $params['search_dest'] = $searchValue;
     $params['search_customer'] = $searchValue;
+    $params['search_ext_customer'] = $searchValue;
     $params['search_service'] = $searchValue;
 }
 
@@ -122,7 +124,7 @@ try {
     $countStmt = $db->prepare(
         "SELECT COUNT(*)
          FROM bookings b
-         INNER JOIN users cu ON b.customer_id = cu.id
+         LEFT JOIN users cu ON b.customer_id = cu.id
          INNER JOIN taxi_services ts ON b.taxi_service_id = ts.id
          $where"
     );
@@ -134,8 +136,11 @@ try {
             b.id,
             b.booking_reference,
             b.customer_id,
-            cu.full_name AS customer_name,
-            cu.phone AS customer_phone,
+            b.api_consumer_id,
+            ac.consumer_code AS external_group_code,
+            b.external_customer_id,
+            COALESCE(cu.full_name, b.external_customer_name, 'External Tourist') AS customer_name,
+            COALESCE(cu.phone, b.external_customer_phone) AS customer_phone,
             b.taxi_service_id,
             ts.service_name,
             b.vehicle_id,
@@ -169,7 +174,8 @@ try {
             b.created_at,
             b.updated_at
         FROM bookings b
-        INNER JOIN users cu ON b.customer_id = cu.id
+        LEFT JOIN users cu ON b.customer_id = cu.id
+        LEFT JOIN api_consumers ac ON b.api_consumer_id = ac.id
         INNER JOIN taxi_services ts ON b.taxi_service_id = ts.id
         LEFT JOIN vehicles v ON b.vehicle_id = v.id
         LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id

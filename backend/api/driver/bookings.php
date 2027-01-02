@@ -55,8 +55,8 @@ try {
             b.vehicle_id,
             v.plate_number,
             vt.type_name AS vehicle_type,
-            cu.full_name AS customer_name,
-            cu.phone AS customer_phone,
+            COALESCE(cu.full_name, b.external_customer_name, 'External Tourist') AS customer_name,
+            COALESCE(cu.phone, b.external_customer_phone) AS customer_phone,
             b.pickup_location,
             b.pickup_latitude,
             b.pickup_longitude,
@@ -83,7 +83,7 @@ try {
             b.updated_at
         FROM bookings b
         INNER JOIN taxi_services ts ON b.taxi_service_id = ts.id
-        INNER JOIN users cu ON b.customer_id = cu.id
+        LEFT JOIN users cu ON b.customer_id = cu.id
         LEFT JOIN vehicles v ON b.vehicle_id = v.id
         LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
         $where
