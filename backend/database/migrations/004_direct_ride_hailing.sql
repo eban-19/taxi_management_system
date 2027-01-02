@@ -10,6 +10,6 @@ ALTER TABLE `bookings`
   ADD COLUMN `final_fare` decimal(10,2) DEFAULT NULL AFTER `final_distance_km`,
   ADD COLUMN `active_driver_id` bigint unsigned GENERATED ALWAYS AS (
     CASE WHEN `booking_status` IN ('CONFIRMED', 'IN_PROGRESS') THEN `driver_id` ELSE NULL END
-  ) STORED,
+  ) VIRTUAL,
   ADD UNIQUE KEY `uq_bookings_active_driver` (`active_driver_id`),
   ADD KEY `idx_bookings_driver_status` (`driver_id`, `booking_status`);

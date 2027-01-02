@@ -155,6 +155,18 @@ async function pollTracking() {
 
     await pollTracking();
     pollTimer = setInterval(pollTracking, POLL_INTERVAL_MS);
+    if (typeof window.registerPageCleanup === 'function') {
+        window.registerPageCleanup(() => {
+            if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
+            if (map) {
+                map.remove();
+                map = null;
+            }
+        });
+    }
 })();
 </script>
 </body>

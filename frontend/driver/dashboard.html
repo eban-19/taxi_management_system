@@ -435,13 +435,26 @@ async function updateAvailability() {
     if (!user) return;
     renderLayout(user, { activeNav: 'driver_dashboard', pageTitle: 'Driver Dashboard' });
     loadDashboard();
-    setInterval(() => {
+    const dashTimer = setInterval(() => {
         const activeEl = document.activeElement;
         if (activeEl && (activeEl.id === 'pickupOtpInput' || activeEl.id === 'completionOtpInput')) {
             return;
         }
         loadDashboard();
     }, 8000);
+    if (typeof window.registerPageCleanup === 'function') {
+        window.registerPageCleanup(() => {
+            clearInterval(dashTimer);
+            if (geoWatchId !== null && navigator.geolocation) {
+                navigator.geolocation.clearWatch(geoWatchId);
+                geoWatchId = null;
+            }
+            if (tripMap) {
+                tripMap.remove();
+                tripMap = null;
+            }
+        });
+    }
 })();
 </script>
 </body>

@@ -207,11 +207,14 @@ async function cancelBooking(id) {
     if (!user) return;
     renderLayout(user, { activeNav: 'tourist_bookings', pageTitle: 'My Bookings' });
     loadBookings(1);
-    setInterval(() => {
+    const bookingsTimer = setInterval(() => {
         if (!document.querySelector('.modal-backdrop.open') && !document.querySelector('.dropdown-menu.open')) {
             loadBookings(1);
         }
     }, 10000);
+    if (typeof window.registerPageCleanup === 'function') {
+        window.registerPageCleanup(() => clearInterval(bookingsTimer));
+    }
 })();
 </script>
 </body>

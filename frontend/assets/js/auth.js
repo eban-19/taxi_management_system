@@ -1,8 +1,15 @@
-async function getCurrentUser() {
+let cachedCurrentUser = null;
+
+async function getCurrentUser(forceRefresh = false) {
+    if (!forceRefresh && cachedCurrentUser) {
+        return cachedCurrentUser;
+    }
     try {
         const res = await apiFetch('/auth/me.php');
-        return res.data || null;
+        cachedCurrentUser = res.data || null;
+        return cachedCurrentUser;
     } catch (_) {
+        cachedCurrentUser = null;
         return null;
     }
 }
@@ -48,5 +55,6 @@ async function logoutUser() {
         // Redirect even if session already expired.
     }
     cachedCsrfToken = null;
+    cachedCurrentUser = null;
     window.location.href = `${APP_CONFIG.BASE_PATH}/login.html`;
 }

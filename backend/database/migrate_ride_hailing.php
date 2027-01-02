@@ -37,7 +37,7 @@ try {
         'cancelled_at' => "ALTER TABLE `bookings` ADD COLUMN `cancelled_at` datetime DEFAULT NULL AFTER `completed_at`",
         'final_distance_km' => "ALTER TABLE `bookings` ADD COLUMN `final_distance_km` decimal(10,2) DEFAULT NULL AFTER `estimated_fare`",
         'final_fare' => "ALTER TABLE `bookings` ADD COLUMN `final_fare` decimal(10,2) DEFAULT NULL AFTER `final_distance_km`",
-        'active_driver_id' => "ALTER TABLE `bookings` ADD COLUMN `active_driver_id` bigint unsigned GENERATED ALWAYS AS (CASE WHEN `booking_status` IN ('CONFIRMED', 'IN_PROGRESS') THEN `driver_id` ELSE NULL END) STORED",
+        'active_driver_id' => "ALTER TABLE `bookings` ADD COLUMN `active_driver_id` bigint unsigned GENERATED ALWAYS AS (CASE WHEN `booking_status` IN ('CONFIRMED', 'IN_PROGRESS') THEN `driver_id` ELSE NULL END) VIRTUAL",
     ];
 
     foreach ($bookingColumns as $col => $sql) {

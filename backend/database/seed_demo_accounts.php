@@ -48,13 +48,17 @@ try {
     $db = Database::getConnection();
     $db->beginTransaction();
 
-    // Remove existing driver and user records cleanly.
-    $db->exec('DELETE FROM drivers');
-    $db->exec('DELETE FROM users');
+    $findUserStmt = $db->prepare(
+        'SELECT id FROM users WHERE email = :email LIMIT 1'
+    );
 
     $userStmt = $db->prepare(
         'INSERT INTO users (full_name, email, phone, password_hash, role, status)
          VALUES (:full_name, :email, :phone, :password_hash, :role, :status)'
+    );
+
+    $findDriverStmt = $db->prepare(
+        'SELECT id FROM drivers WHERE user_id = :user_id OR license_number = :license_number LIMIT 1'
     );
 
     $driverStmt = $db->prepare(
@@ -64,33 +68,61 @@ try {
             (:user_id, NULL, :full_name, :phone, :license_number, 'AVAILABLE', 'APPROVED')"
     );
 
-    foreach ($demoAccounts as $acc) {
-        $userStmt->execute([
-            'full_name' => $acc['full_name'],
-            'email' => $acc['email'],
-            'phone' => $acc['phone'],
-            'password_hash' => password_hash($acc['password'], PASSWORD_DEFAULT),
-            'role' => $acc['role'],
-            'status' => $acc['status'],
-        ]);
+    $results = [];
 
-        $userId = (int) $db->lastInsertId();
+    foreach ($demoAccounts as $acc) {
+        $findUserStmt->execute(['email' => $acc['email']]);
+        $existingUser = $findUserStmt->fetch();
+
+        if ($existingUser) {
+            $userId = (int) $existingUser['id'];
+            $userStatus = 'skipped (already exists)';
+        } else {
+            $userStmt->execute([
+                'full_name' => $acc['full_name'],
+                'email' => $acc['email'],
+                'phone' => $acc['phone'],
+                'password_hash' => password_hash($acc['password'], PASSWORD_DEFAULT),
+                'role' => $acc['role'],
+                'status' => $acc['status'],
+            ]);
+            $userId = (int) $db->lastInsertId();
+            $userStatus = 'created';
+        }
 
         if ($acc['role'] === 'DRIVER') {
-            $driverStmt->execute([
+            $findDriverStmt->execute([
                 'user_id' => $userId,
-                'full_name' => $acc['full_name'],
-                'phone' => $acc['phone'],
                 'license_number' => $acc['license_number'],
             ]);
+            $existingDriver = $findDriverStmt->fetch();
+
+            if (!$existingDriver) {
+                $driverStmt->execute([
+                    'user_id' => $userId,
+                    'full_name' => $acc['full_name'],
+                    'phone' => $acc['phone'],
+                    'license_number' => $acc['license_number'],
+                ]);
+                if ($userStatus !== 'created') {
+                    $userStatus = 'user existed, driver profile created';
+                }
+            }
         }
+
+        $results[] = [
+            'role' => $acc['role'],
+            'email' => $acc['email'],
+            'password' => $acc['password'],
+            'result' => $userStatus,
+        ];
     }
 
     $db->commit();
 
-    echo "Demo accounts seeded successfully:\n";
-    foreach ($demoAccounts as $acc) {
-        echo sprintf("  %-8s | %-18s | %s\n", $acc['role'], $acc['email'], $acc['password']);
+    echo "Demo accounts seed completed:\n";
+    foreach ($results as $row) {
+        echo sprintf("  %-8s | %-18s | %-12s | %s\n", $row['role'], $row['email'], $row['password'], $row['result']);
     }
 } catch (Throwable $e) {
     if (isset($db) && $db->inTransaction()) {
