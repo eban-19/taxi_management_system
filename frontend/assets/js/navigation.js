@@ -178,7 +178,7 @@ function bindPjaxNavigation() {
     }
 
     document.addEventListener('click', (e) => {
-        const link = e.target.closest('a.sidebar-link');
+        const link = e.target.closest('a.sidebar-link, a[data-pjax]');
         if (!link) return;
 
         if (

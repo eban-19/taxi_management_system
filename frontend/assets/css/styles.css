@@ -523,6 +523,18 @@ a:hover {
     box-shadow: var(--shadow);
 }
 
+a.stat-card-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+a.stat-card-link:hover {
+    text-decoration: none;
+    border-color: var(--primary);
+}
+
 .stat-label {
     font-size: 0.84rem;
     color: var(--muted);

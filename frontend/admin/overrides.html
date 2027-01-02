@@ -117,6 +117,11 @@ async function reviewOverride(id, decision) {
     currentUser = await requireAuth(['ADMIN', 'MANAGER']);
     if (!currentUser) return;
     renderLayout(currentUser, { activeNav: 'overrides', pageTitle: 'Booking Override Requests' });
+    const statusParam = new URLSearchParams(window.location.search).get('status');
+    const filterEl = document.getElementById('statusFilter');
+    if (statusParam && Array.from(filterEl.options).some(o => o.value === statusParam)) {
+        filterEl.value = statusParam;
+    }
     loadOverrides();
 })();
 </script>

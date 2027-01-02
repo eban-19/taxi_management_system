@@ -118,6 +118,11 @@ async function verifyDriver(driverId, verification_status) {
     const user = await requireAuth(['ADMIN']);
     if (!user) return;
     renderLayout(user, { activeNav: 'driver_applications', pageTitle: 'Driver Applications' });
+    const statusParam = new URLSearchParams(window.location.search).get('status');
+    const filterEl = document.getElementById('statusFilter');
+    if (statusParam && Array.from(filterEl.options).some(o => o.value === statusParam)) {
+        filterEl.value = statusParam;
+    }
     loadApplications(1);
 })();
 </script>

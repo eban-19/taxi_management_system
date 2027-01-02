@@ -57,51 +57,56 @@ async function loadDashboard(user) {
         const pendingApprovals = fleet.pending_driver_applications + fleet.pending_override_requests;
         const activeRides = (bookings.by_status.CONFIRMED || 0) + (bookings.by_status.IN_PROGRESS || 0);
 
+        const bp = APP_CONFIG.BASE_PATH;
+        const pendingReviewsHref = (fleet.pending_override_requests > 0 && fleet.pending_driver_applications === 0)
+            ? `${bp}/admin/overrides.html?status=PENDING`
+            : `${bp}/admin/driver-applications.html?status=PENDING`;
+
         if (user.role === 'ADMIN') {
             document.getElementById('summaryCards').innerHTML = `
-                <div class="stat-card">
+                <a href="${bp}/admin/bookings.html" data-pjax class="stat-card stat-card-link">
                     <div class="stat-label">Total Rides</div>
                     <div class="stat-value">${bookings.total_bookings}</div>
                     <div class="page-subtitle">${bookings.by_status.PENDING} awaiting driver &bull; ${activeRides} active</div>
-                </div>
+                </a>
                 <div class="stat-card">
                     <div class="stat-label">Completed Revenue</div>
                     <div class="stat-value">$${Number(bookings.completed_revenue).toFixed(2)}</div>
                     <div class="page-subtitle">${bookings.by_status.COMPLETED} completed &bull; ${bookings.by_status.CANCELLED + bookings.by_status.REJECTED} closed</div>
                 </div>
-                <div class="stat-card">
+                <a href="${bp}/admin/drivers.html" data-pjax class="stat-card stat-card-link">
                     <div class="stat-label">Online &amp; Available Drivers</div>
                     <div class="stat-value">${fleet.online_drivers ?? 0} / ${fleet.total_drivers}</div>
                     <div class="page-subtitle">${fleet.available_drivers} available (${fleet.busy_drivers} on ride) &bull; ${fleet.available_vehicles} vehicles</div>
-                </div>
-                <div class="stat-card">
+                </a>
+                <a href="${pendingReviewsHref}" data-pjax class="stat-card stat-card-link">
                     <div class="stat-label">Pending Admin Reviews</div>
                     <div class="stat-value">${pendingApprovals}</div>
                     <div class="page-subtitle">${fleet.pending_driver_applications} driver apps &bull; ${fleet.pending_override_requests} overrides</div>
-                </div>
+                </a>
             `;
         } else {
             document.getElementById('summaryCards').innerHTML = `
-                <div class="stat-card">
+                <a href="${bp}/admin/bookings.html" data-pjax class="stat-card stat-card-link">
                     <div class="stat-label">Active / Completed Rides</div>
                     <div class="stat-value">${activeRides} / ${bookings.by_status.COMPLETED}</div>
                     <div class="page-subtitle">${bookings.by_status.PENDING} awaiting driver &bull; ${bookings.total_bookings} total</div>
-                </div>
+                </a>
                 <div class="stat-card">
                     <div class="stat-label">Completed Revenue</div>
                     <div class="stat-value">$${Number(bookings.completed_revenue).toFixed(2)}</div>
                     <div class="page-subtitle">${bookings.by_status.CANCELLED + bookings.by_status.REJECTED} cancelled/rejected</div>
                 </div>
-                <div class="stat-card">
+                <a href="${bp}/admin/drivers.html" data-pjax class="stat-card stat-card-link">
                     <div class="stat-label">Driver Availability</div>
                     <div class="stat-value">${fleet.online_drivers ?? 0} online</div>
                     <div class="page-subtitle">${fleet.available_drivers} available &bull; ${fleet.busy_drivers} busy (${fleet.total_drivers} total)</div>
-                </div>
-                <div class="stat-card">
+                </a>
+                <a href="${bp}/admin/vehicles.html" data-pjax class="stat-card stat-card-link">
                     <div class="stat-label">Fleet &amp; Services</div>
                     <div class="stat-value">${fleet.available_vehicles} / ${fleet.total_vehicles}</div>
                     <div class="page-subtitle">${fleet.maintenance_vehicles} maintenance &bull; ${fleet.active_services} active services</div>
-                </div>
+                </a>
             `;
         }
 
@@ -134,18 +139,18 @@ async function loadDashboard(user) {
         document.getElementById('dashHeading').textContent = 'Admin Dashboard';
         document.getElementById('dashSub').textContent = 'System governance: user management, driver verification, ride monitoring, and override reviews.';
         document.getElementById('dashActions').innerHTML = `
-            <a href="${bp}/admin/driver-applications.html" class="btn btn-primary btn-sm">Driver Applications</a>
-            <a href="${bp}/admin/overrides.html" class="btn btn-secondary btn-sm">Override Requests</a>
-            <a href="${bp}/admin/bookings.html" class="btn btn-secondary btn-sm">Monitor Rides</a>
+            <a href="${bp}/admin/driver-applications.html?status=PENDING" data-pjax class="btn btn-primary btn-sm">Driver Applications</a>
+            <a href="${bp}/admin/overrides.html?status=PENDING" data-pjax class="btn btn-secondary btn-sm">Override Requests</a>
+            <a href="${bp}/admin/bookings.html" data-pjax class="btn btn-secondary btn-sm">Monitor Rides</a>
         `;
     } else {
         document.getElementById('dashHeading').textContent = 'Manager Operations Dashboard';
         document.getElementById('dashSub').textContent = 'Daily fleet operations: drivers, vehicles, taxi services, and live ride monitoring.';
         document.getElementById('dashActions').innerHTML = `
-            <a href="${bp}/admin/drivers.html" class="btn btn-primary btn-sm">Manage Drivers</a>
-            <a href="${bp}/admin/vehicles.html" class="btn btn-secondary btn-sm">Manage Vehicles</a>
-            <a href="${bp}/admin/services.html" class="btn btn-secondary btn-sm">Taxi Services</a>
-            <a href="${bp}/admin/bookings.html" class="btn btn-secondary btn-sm">Monitor Rides</a>
+            <a href="${bp}/admin/drivers.html" data-pjax class="btn btn-primary btn-sm">Manage Drivers</a>
+            <a href="${bp}/admin/vehicles.html" data-pjax class="btn btn-secondary btn-sm">Manage Vehicles</a>
+            <a href="${bp}/admin/services.html" data-pjax class="btn btn-secondary btn-sm">Taxi Services</a>
+            <a href="${bp}/admin/bookings.html" data-pjax class="btn btn-secondary btn-sm">Monitor Rides</a>
         `;
     }
 
