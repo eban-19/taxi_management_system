@@ -120,6 +120,7 @@ async function navigateTo(targetUrl, { pushState = true } = {}) {
         const response = await fetch(targetUrl, {
             method: 'GET',
             credentials: 'same-origin',
+            cache: 'no-store',
             signal: pjaxAbortController.signal
         });
 
